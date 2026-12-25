@@ -1,0 +1,20 @@
+<!doctype html>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PirateMail piles</title>
+<body style="font:18px -apple-system,sans-serif;max-width:640px;margin:20px auto;padding:0 14px">
+<h2>PirateMail piles</h2>
+<p id="last">Last check: never</p>
+<div id="piles"></div>
+<h3>Approve rules</h3>
+<p class="small">Trial week: AI proposes rule diffs here, Andrea approves. After trial: offline rules only, no AI per mail.</p>
+<div id="diffs"></div>
+<button id="undo">Undo last approve</button>
+<script>
+async function load(){ const r=await fetch("/api/piles"); const j=await r.json();
+ document.getElementById("last").textContent="Last check: "+j.lastCheck;
+ document.getElementById("piles").innerHTML=j.piles.map(p=>"<p><b>"+p.name+"</b>: "+p.count+"</p>").join("");
+ document.getElementById("diffs").innerHTML=(j.diffs||[]).map((d,i)=>"<p>"+d+" <button data-i="+i+">Approve</button></p>").join("");
+}
+document.getElementById("undo").onclick=async()=>{await fetch("/api/rules/undo",{method:"POST"});load();};
+load();
+</script>

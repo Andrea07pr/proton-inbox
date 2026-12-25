@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "updated": "2026-12-25",
+  "people_allowlist": ["andrea@example.com"],
+  "bills": ["fattura", "invoice", "bolletta", "payment due"],
+  "security": ["security", "password reset", "2fa", "login alert"],
+  "codes": ["verification code", "otp", "2fa code"],
+  "promo": ["unsubscribe", "sale", "offerta", "sconto"],
+  "spam_words": ["lottery", "prince", "crypto giveaway"]
+}
