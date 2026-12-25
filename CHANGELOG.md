@@ -4,6 +4,10 @@
 - What/why: tailscale serve 8445 proxies 127.0.0.1:8811 but server bound tailnet-only → 502. HOST now comma-list, both bound.
 - Files: src/server.js. Undo: git revert.
 
+## 2026-12-25 — all 14 piles always (Diamond Karen, BeerCan; Andrea go)
+- What/why: empty piles (trash/spam/bank/appointment/…) listed with 0; batch move/approve examples in FREYA.md.
+- Files: src/server.js test.js docs/FREYA.md. Undo: git revert.
+
 ## 2026-12-25 — Freya fast lane: unsure+delta+batch (Diamond Karen, BeerCan; Andrea go)
 - What/why: summary counts+unsure only, delta cursor, key-locked move/approve/create/undo + batch endpoints, isUnsure helper, llms+FREYA scope.
 - Files: src/rules.js src/server.js src/ai.js test.js docs/FREYA.md VERSIONE.txt. Undo: git revert.
