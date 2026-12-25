@@ -119,7 +119,7 @@ async function loadSettings(){
  $("setline").textContent="Poll every "+s.pollMinutes+" min · trash here = "+(s.dryRunGmailTrash?"DRY-RUN (no Gmail touch)":"Gmail Trash too (undo restores both)");
  $("drybtn").textContent="Gmail push: "+(s.dryRunGmailTrash?"OFF":"ON — tap to pause");
  $("drybtn").onclick=async()=>{await fetch("/api/settings",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({patch:{dryRunGmailTrash:!s.dryRunGmailTrash}})});loadSettings();};
- $("autos").innerHTML=Object.keys(RULEKEY).filter((k)=>k!=="trash").map((k)=>'<label class="small" style="display:block;margin:6px 0"><input type="checkbox" data-auto="'+k+'"'+((s.autoTrashPiles||{})[k]?" checked")+"> auto-trash new "+k+"</label>").join("");
+ $("autos").innerHTML=Object.keys(RULEKEY).filter((k)=>k!=="trash").map((k)=>'<label class="small" style="display:block;margin:6px 0"><input type="checkbox" data-auto="'+k+'"'+((s.autoTrashPiles||{})[k]?" checked":"")+"> auto-trash new "+k+"</label>").join("");
  document.querySelectorAll("#autos input").forEach((c)=>c.onchange=async()=>{const p={...(s.autoTrashPiles||{})};p[c.dataset.auto]=c.checked;await fetch("/api/settings",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({patch:{autoTrashPiles:p}})});});
  $("goodline").textContent="Good ("+(s.goodIds||[]).length+" kept, never re-piled):";
  $("goodlist").innerHTML=(s.goodIds||[]).map((g)=>'<div class="small">…'+esc(String(g).slice(-8))+' <button class="act ghost" data-g="'+esc(g)+'">unkeep</button></div>').join("");
