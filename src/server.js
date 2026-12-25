@@ -35,7 +35,9 @@ const srv = http.createServer(async (req, res) => {
   const J = (code, o) => { res.writeHead(code, { "content-type": "application/json" }); res.end(JSON.stringify(o)); };
   if (u.pathname === "/api/piles") {
     const mails = inbox();
-    return J(200, { lastCheck: mails.length ? mails[mails.length - 1].date : null, total: mails.length, piles: pilesOf(mails), diffs: [] });
+    let lastCheck = null; // file mtime = when mail was last actually checked, not a mail's date
+    try { lastCheck = fs.statSync(path.join(ROOT, "data", "inbox.jsonl")).mtime.toISOString(); } catch {}
+    return J(200, { lastCheck, total: mails.length, piles: pilesOf(mails), diffs: [] });
   }
   if (u.pathname === "/api/rules" && req.method === "GET") {
     try { return J(200, loadRules()); } catch { return J(500, { error: "no rules" }); }
@@ -73,7 +75,8 @@ const srv = http.createServer(async (req, res) => {
     const all = inbox();
     const piles = pilesOf(all);
     const unsure = all.filter((m) => isUnsure(m)).slice(-20).reverse().map(scrubForAI); // counts + unsure only (Freya token-poor)
-    const lastCheck = all.length ? all[all.length - 1].date : null;
+    let lastCheck = null;
+    try { lastCheck = fs.statSync(path.join(ROOT, "data", "inbox.jsonl")).mtime.toISOString(); } catch {}
     return J(200, { total: all.length, piles, unsure, lastCheck });
   }
   if (u.pathname === "/api/ai/read") {
