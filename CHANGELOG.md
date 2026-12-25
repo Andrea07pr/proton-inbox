@@ -1,5 +1,9 @@
 # CHANGELOG proton-inbox (PirateMail)
 
+## 2026-12-25 — Freya connector + 14 piles (Diamond Karen, BeerCan; Andrea go)
+- What/why: piles bank/receipt/appointment/orders/parcels/accounts/newsletters, people allowlist-only (fallback newsletters), trash pile in API + mails, create-pile endpoint + UI button (rules follow, undo removes), FREYA.md scope doc, storeGmail pile refresh.
+- Files: data/rules.json src/rules.js src/server.js src/gmail.js src/poller.js public/piles.html test.js docs/FREYA.md VERSIONE.txt. Undo: git revert.
+
 ## 2026-12-25 — PWA UI + tailnet bind (Diamond Karen, BeerCan; Andrea go)
 - What/why: pretty mobile UI (seal header, Rome time, pile drill-down + move + undo, kill), PWA manifest + apple-touch-icon, /api/mails, HOST env (Rusty binds tailnet IP, never public).
 - Files: public/piles.html public/manifest.webmanifest src/server.js test.js. Undo: git revert.

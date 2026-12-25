@@ -124,20 +124,32 @@ export async function fetchGmail({ user, appPass, limit = 50, connect = defaultC
   }
 }
 
-// Append-only store with dedupe on stable gmail UID. Never modifies existing lines.
+// Store with dedupe on stable gmail UID + pile refresh (taxonomy upgrades re-pile old mail). Never deletes lines.
 export function storeGmail(mails) {
-  let have = new Set();
+  let lines = [];
+  const have = new Map();
   try {
-    const lines = fs.readFileSync(OUT, "utf8").split("\n").filter(Boolean);
-    for (const l of lines) { try { have.add(JSON.parse(l).id); } catch {} }
+    lines = fs.readFileSync(OUT, "utf8").split("\n").filter(Boolean);
+    lines.forEach((l, i) => { try { have.set(JSON.parse(l).id, i); } catch {} });
   } catch {}
-  const fresh = (mails || []).filter((m) => m && m.id && !have.has(m.id));
-  if (!fresh.length) return 0;
-  const lines = fresh.map((m) => JSON.stringify({
-    id: m.id, from: m.from, subject: m.subject,
-    snippet: String(m.snippet || "").slice(0, 200),
-    date: m.date, pile: pileOf(m), source: "gmail",
-  }));
-  fs.appendFileSync(OUT, lines.join("\n") + "\n", { mode: 0o600 });
-  return fresh.length;
+  let stored = 0, updated = 0;
+  for (const m of mails || []) {
+    if (!m || !m.id) continue;
+    const pile = pileOf(m);
+    if (have.has(m.id)) {
+      try {
+        const cur = JSON.parse(lines[have.get(m.id)]);
+        if (cur.pile !== pile) { lines[have.get(m.id)] = JSON.stringify({ ...cur, pile }); updated++; }
+      } catch {}
+      continue;
+    }
+    lines.push(JSON.stringify({
+      id: m.id, from: m.from, subject: m.subject,
+      snippet: String(m.snippet || "").slice(0, 200),
+      date: m.date, pile, source: "gmail",
+    }));
+    stored++;
+  }
+  if (stored || updated) fs.writeFileSync(OUT, lines.join("\n") + (lines.length ? "\n" : ""), { mode: 0o600 });
+  return { stored, updated };
 }

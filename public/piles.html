@@ -33,6 +33,7 @@ div.card{min-height:60px;display:flex;justify-content:space-between;align-items:
 .mail .date{font-size:13px;color:var(--mut)}
 .row{display:flex;gap:8px;margin-top:8px}
 select,button.act{min-height:44px;font-size:16px;border-radius:10px;border:1px solid #ccc;background:#fff}
+input#newpile{min-height:44px;font-size:16px;border-radius:10px;border:1px solid #ccc;padding:0 10px;flex:1}
 button.act{background:var(--seal);color:#fff;border-color:var(--seal);padding:0 16px}
 button.ghost{background:#fff;color:var(--ink)}
 h3{margin:18px 0 8px}
@@ -46,7 +47,11 @@ h3{margin:18px 0 8px}
 <div id="mail">
 <div id="piles"></div>
 <div id="mails" hidden><button class="back" id="back">‹ All piles</button><h3 id="mtitle"></h3><div id="mlist"></div></div>
-<div id="rulesbox" hidden><h3>Approve rules</h3><p class="small">Trial week: AI proposes, Andrea approves. After trial: offline only.</p><div id="diffs"></div><div class="row"><button class="act ghost" id="undo">Undo last approve</button></div></div>
+<div id="rulesbox" hidden><h3>Approve rules</h3><p class="small">Trial week: AI proposes, Andrea approves. After trial: offline only.</p><div id="diffs"></div><div class="row"><button class="act ghost" id="undo">Undo last approve</button></div>
+<h3>New category</h3>
+<p class="small">Andrea + Freya, anytime. Empty word list; rules follow it at once; undo removes it.</p>
+<div class="row"><input id="newpile" placeholder="e.g. viaggi" maxlength="24"><button class="act" id="mkpile">Add</button></div>
+<p class="small" id="mkmsg"></p></div>
 <h3>Kill (double-tap)</h3>
 <div class="row"><button class="act ghost" id="kill1">Tap 1: arm</button><button class="act ghost" id="kill2">Tap 2: confirm</button></div>
 <p id="killmsg"></p>
@@ -57,7 +62,7 @@ h3{margin:18px 0 8px}
 const $=(id)=>document.getElementById(id);
 const rome=new Intl.DateTimeFormat("it-IT",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit",timeZone:"Europe/Rome"});
 const romeD=(s)=>{try{const d=new Date(s);return isNaN(d)?s:rome.format(d);}catch{return s;}};
-const RULEKEY={people:"people_allowlist",spam:"spam_words",bills:"bills",security:"security",codes:"codes",promo:"promo"};
+let RULEKEY={people:"people_allowlist",spam:"spam_words"}; // rebuilt from /api/rules every load: new piles appear at once
 const guessWord=(m,target)=>{if(target==="people")return m.from;const w=(m.subject||"").toLowerCase().split(/[^a-z0-9]+/).find((x)=>x.length>=4);return w||m.from;};
 async function load(){
  const r=await (await fetch("/api/piles")).json();
@@ -65,8 +70,9 @@ async function load(){
  $("piles").innerHTML=(r.piles||[]).map((p)=>'<div class="card" data-p="'+p.name+'" role="button" tabindex="0"><b>'+p.name+'</b><span class="n">'+p.count+"</span></div>").join("");
  document.querySelectorAll("#piles .card").forEach((b)=>b.onclick=()=>openPile(b.dataset.p));
  const rb=await (await fetch("/api/rules")).json().catch(()=>({}));
- const dk=Object.keys(rb).filter((k)=>k!=="updated"&&k!=="version");
- $("rulesbox").hidden=!dk.length;
+ RULEKEY={people:"people_allowlist",spam:"spam_words"};
+ for(const k of Object.keys(rb)){if(k==="version"||k==="updated"||!Array.isArray(rb[k]))continue;const p=k==="people_allowlist"?"people":k==="spam_words"?"spam":k;if(!RULEKEY[p])RULEKEY[p]=k;}
+ $("rulesbox").hidden=false;
  const q=await (await fetch("/api/parcels")).json();
  $("plist").innerHTML=(q.parcels||[]).map((p)=>'<div class="mail"><b>'+p.carrier+"</b> "+p.code+'<div class="date">'+(p.from||"")+"</div></div>").join("")||"<p>No tracking yet.</p>";
 }
@@ -90,6 +96,7 @@ $("back").onclick=()=>{$("mails").hidden=true;$("piles").hidden=false;};
 $("tmail").onclick=()=>{$("mail").hidden=false;$("parc").hidden=true;$("tmail").className="on";$("tparc").className="";};
 $("tparc").onclick=()=>{$("mail").hidden=true;$("parc").hidden=false;$("tparc").className="on";$("tmail").className="";};
 $("undo").onclick=async()=>{await fetch("/api/rules/undo",{method:"POST"});load();};
+$("mkpile").onclick=async()=>{const v=$("newpile").value;const r=await (await fetch("/api/rules/create",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({name:v})})).json();$("mkmsg").textContent=r.ok?("Category "+v+" live."):("Failed: "+(r.error||"?"));if(r.ok){$("newpile").value="";load();}};
 $("kill1").onclick=async()=>{const r=await (await fetch("/api/kill",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({tap:1})})).json();$("killmsg").textContent=r.needSecond?"Armed: tap 2 within 60s.":"Tap 1 failed.";};
 $("kill2").onclick=async()=>{const r=await (await fetch("/api/kill",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({tap:2,confirm:"Parrot"})})).json();$("killmsg").textContent=r.ok?"Notify off.":(r.error||"Need tap 1 first.");};
 if(location.hash==="#parcels")$("tparc").onclick();

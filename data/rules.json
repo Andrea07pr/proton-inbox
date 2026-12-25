@@ -1,10 +1,85 @@
 {
   "version": 1,
   "updated": "2026-12-25",
-  "people_allowlist": ["andrea@example.com"],
-  "bills": ["fattura", "invoice", "bolletta", "payment due"],
-  "security": ["security", "password reset", "2fa", "login alert"],
-  "codes": ["verification code", "otp", "2fa code"],
-  "promo": ["unsubscribe", "sale", "offerta", "sconto"],
-  "spam_words": ["lottery", "prince", "crypto giveaway"]
+  "people_allowlist": [
+    "andrea@example.com"
+  ],
+  "codes": [
+    "verification code",
+    "otp",
+    "2fa code"
+  ],
+  "security": [
+    "security",
+    "password reset",
+    "2fa",
+    "login alert"
+  ],
+  "parcels": [
+    "tracking",
+    "spedizione",
+    "shipped",
+    "corriere",
+    "in consegna",
+    "delivery"
+  ],
+  "receipt": [
+    "ricevuta",
+    "receipt",
+    "scontrino",
+    "pagamento ricevuto",
+    "payment confirmation",
+    "pagata",
+    "pagato"
+  ],
+  "bills": [
+    "fattura",
+    "invoice",
+    "bolletta",
+    "payment due",
+    "da pagare",
+    "scadenza"
+  ],
+  "bank": [
+    "banca",
+    "bank",
+    "estratto conto",
+    "statement",
+    "bonifico"
+  ],
+  "appointment": [
+    "appuntamento",
+    "appointment",
+    "prenotazione",
+    "booking",
+    "visita medica"
+  ],
+  "orders": [
+    "ordine",
+    "order",
+    "conferma ordine",
+    "acquisto",
+    "your purchase"
+  ],
+  "accounts": [
+    "account",
+    "registrazione",
+    "benvenuto su",
+    "verify your email"
+  ],
+  "newsletters": [
+    "newsletter",
+    "unsubscribe",
+    "digest"
+  ],
+  "promo": [
+    "sale",
+    "offerta",
+    "sconto"
+  ],
+  "spam_words": [
+    "lottery",
+    "prince",
+    "crypto giveaway"
+  ]
 }

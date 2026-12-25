@@ -27,16 +27,35 @@ export function undoLast() {
   fs.writeFileSync(HIST, lines.slice(0, -1).join("\n") + (lines.length > 1 ? "\n" : ""));
   return last.prev;
 }
+const CORE = ["codes", "security", "parcels", "receipt", "bills", "bank", "appointment", "orders", "accounts", "newsletters", "promo", "spam_words"];
+const META = new Set(["version", "updated"]);
+export function listToPile(list) { return list === "people_allowlist" ? "people" : list === "spam_words" ? "spam" : list; }
+export function pileToList(pile) { return pile === "people" ? "people_allowlist" : pile === "spam" ? "spam_words" : pile; }
+export function pileNames(rules = loadRules()) {
+  return Object.keys(rules).filter((k) => Array.isArray(rules[k])).map(listToPile);
+}
+// New category anytime (UI button, Andrea or Freya): empty word list, rules follow it at once. Undo removes it.
+export function createPile(name) {
+  const n = String(name || "").toLowerCase().trim();
+  const rules = loadRules();
+  if (!/^[a-z0-9-]{2,24}$/.test(n) || n === "trash" || pileNames(rules).includes(n)) throw new Error("bad name");
+  const prev = JSON.parse(JSON.stringify(rules));
+  rules[n] = [];
+  rules.updated = new Date().toISOString().slice(0, 10);
+  saveRules(rules);
+  try { fs.appendFileSync(HIST, JSON.stringify({ at: new Date().toISOString(), prev }) + "\n", { mode: 0o600 }); } catch {}
+  return rules;
+}
 export function pileOf(mail, rules = loadRules()) {
   const from = String(mail.from || "").toLowerCase();
   const subj = String(mail.subject || "").toLowerCase();
   const text = subj + " " + String(mail.snippet || "").toLowerCase();
-  if (rules.people_allowlist.some((a) => from.includes(a.toLowerCase()))) return "people";
-  const has = (list) => list.some((w) => text.includes(w.toLowerCase()));
-  if (has(rules.codes)) return "codes";
-  if (has(rules.security)) return "security";
-  if (has(rules.bills)) return "bills";
-  if (has(rules.promo)) return "promo";
-  if (has(rules.spam_words)) return "spam";
-  return "people";
+  if (Array.isArray(rules.people_allowlist) && rules.people_allowlist.some((a) => from.includes(String(a).toLowerCase()))) return "people";
+  const has = (list) => Array.isArray(rules[list]) && rules[list].some((w) => text.includes(String(w).toLowerCase()));
+  for (const l of CORE) if (has(l)) return listToPile(l);
+  for (const k of Object.keys(rules)) {
+    if (META.has(k) || k === "people_allowlist" || CORE.includes(k)) continue;
+    if (has(k)) return k; // custom piles classify at once, lowest priority
+  }
+  return "newsletters"; // people is allowlist-only (real humans): strangers land here, Andrea moves humans via UI
 }

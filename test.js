@@ -26,6 +26,18 @@ assert.equal(checkApproval({ headers: {} }), false);
 const rulesPath = path.join(ROOT, "data", "rules.json");
 const before = fs.readFileSync(rulesPath, "utf8");
 try {
+  const { createPile } = await import("./src/rules.js");
+  assert.equal(pileOf({ from: "stranger@x.it", subject: "ciao", snippet: "" }, r), "newsletters", "unknown not people");
+  assert.equal(pileOf({ from: "banca@banca.it", subject: "estratto conto", snippet: "" }, r), "bank");
+  assert.equal(pileOf({ from: "poste@poste.it", subject: "pacco in consegna", snippet: "" }, r), "parcels");
+  const cr = createPile("zzviaggi");
+  assert.ok(Array.isArray(cr.zzviaggi), "pile created");
+  assert.throws(() => createPile("zzviaggi"), "dup rejected");
+  assert.throws(() => createPile("trash"), "trash rejected");
+  approveDiff({ list: "zzviaggi", add: "treno" });
+  assert.equal(pileOf({ from: "x@y", subject: "treno regionale", snippet: "" }, loadRules()), "zzviaggi", "rules follow new pile");
+  undoLast(); undoLast();
+  assert.ok(!loadRules().zzviaggi, "undo removes pile");
   const out = approveDiff({ list: "promo", add: "testword-karen" });
   assert.ok(out.promo.includes("testword-karen"));
   const back = undoLast();
@@ -69,8 +81,11 @@ class FakeSock extends EventEmitter {
   const ib = path.join(ROOT, "data", "inbox.jsonl");
   const ibBefore = fs.readFileSync(ib, "utf8");
   try {
-    assert.equal(storeGmail(mails), 2, "stores 2 fresh");
-    assert.equal(storeGmail(mails), 0, "re-poll stores 0 (UID dedupe)");
+    const sg1 = storeGmail(mails);
+    assert.equal(sg1.stored, 2, "stores 2 fresh");
+    const sg2 = storeGmail(mails);
+    assert.equal(sg2.stored, 0, "re-poll stores 0 (UID dedupe)");
+    assert.equal(sg2.updated, 0, "nothing to refresh");
     const { parcelsFromMails } = await import("./src/parcels.js");
     assert.ok(parcelsFromMails(mails).some((t) => t.code === "RA123456789IT"), "S10 parcels tab");
   } finally { fs.writeFileSync(ib, ibBefore); }
@@ -92,6 +107,11 @@ assert.ok(Array.isArray(mails0.mails), "mails array");
 const mf = await fetch(base + "/manifest.webmanifest");
 assert.equal(mf.status, 200, "manifest served");
 assert.ok((await mf.json().catch(() => ({}))).icons, "manifest icons");
+let c1 = await j("/api/rules/create", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ name: "zzapi" }) });
+assert.ok(c1.ok, "create endpoint");
+assert.ok((await j("/api/rules/create", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ name: "zzapi" }) })).error, "dup rejected endpoint");
+await j("/api/rules/undo", { method: "POST" });
+assert.ok(!loadRules().zzapi, "endpoint pile cleaned");
 let k1 = await j("/api/kill", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ tap: 2, confirm: "Parrot" }) });
 assert.ok(k1.error, "tap 2 without tap 1 fails");
 k1 = await j("/api/kill", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ tap: 1 }) });

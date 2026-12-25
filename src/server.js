@@ -2,7 +2,7 @@
 import http from "node:http";
 import fs from "node:fs";
 import path from "node:path";
-import { loadRules, pileOf, approveDiff, undoLast } from "./rules.js";
+import { loadRules, pileOf, approveDiff, undoLast, createPile } from "./rules.js";
 import { checkKey, checkApproval, scrubForAI, audit, rateLimited, sendGate, deleteGate, trashFirst } from "./ai.js";
 import { parcelsFromMails } from "./parcels.js";
 const ROOT = path.join(import.meta.dirname, "..");
@@ -14,6 +14,7 @@ function pilesOf(mails) {
   try { rules = loadRules(); } catch {}
   const counts = {};
   for (const m of mails) { const p = m.pile || pileOf(m, rules); counts[p] = (counts[p] || 0) + 1; }
+  try { const tl = fs.readFileSync(path.join(ROOT, "data", "trash.jsonl"), "utf8").split("\n").filter(Boolean).length; if (tl) counts.trash = (counts.trash || 0) + tl; } catch {}
   return Object.entries(counts).map(([name, count]) => ({ name, count })).sort((a, b) => b.count - a.count);
 }
 function body(req) { return new Promise((res) => { let s = ""; req.on("data", (c) => (s += c)); req.on("end", () => { try { res(JSON.parse(s || "{}")); } catch { res({}); } }); }); }
@@ -34,6 +35,11 @@ const srv = http.createServer(async (req, res) => {
     try { const r = approveDiff(b); audit("rules-approve", b); return J(200, { ok: true, rules: r }); }
     catch (e) { return J(400, { error: String(e.message || e) }); }
   }
+  if (u.pathname === "/api/rules/create" && req.method === "POST") { // new category anytime (Andrea/ Freya): empty list, undo removes it
+    const b = await body(req);
+    try { const r = createPile(b.name); audit("rules-create", { name: b.name }); return J(200, { ok: true, rules: r }); }
+    catch (e) { return J(400, { error: String(e.message || e) }); }
+  }
   if (u.pathname === "/api/rules/undo" && req.method === "POST") {
     try { const r = undoLast(); audit("rules-undo", {}); return J(200, { ok: true, rules: r }); }
     catch (e) { return J(400, { error: String(e.message || e) }); }
@@ -44,7 +50,11 @@ const srv = http.createServer(async (req, res) => {
   if (u.pathname === "/api/mails") {
     // Pile drill-down for the UI: latest 50, codes scrubbed. Same trust zone as / (localhost/tailnet UI).
     const pile = String(u.searchParams.get("pile") || "");
-    const mails = inbox().filter((m) => (m.pile || "") === pile).slice(-50).reverse().map(scrubForAI);
+    let list;
+    if (pile === "trash") {
+      try { list = fs.readFileSync(path.join(ROOT, "data", "trash.jsonl"), "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l)); } catch { list = []; }
+    } else list = inbox().filter((m) => (m.pile || "") === pile);
+    const mails = list.slice(-50).reverse().map(scrubForAI);
     return J(200, { pile, mails });
   }
   if (u.pathname === "/api/ai/summary") {
@@ -112,7 +122,7 @@ const srv = http.createServer(async (req, res) => {
   }
   if (u.pathname === "/llms.txt") {
     res.writeHead(200, { "content-type": "text/plain" });
-    return res.end("PirateMail AI: GET /api/ai/summary, GET /api/ai/read?id=, POST /api/ai/send + POST /api/ai/delete need X-AI-Key + X-Andrea-Approval (>=16 chars) + PIRATEMAIL_LIVE=1, else 403 dry-run. Codes metadata-only. Parcels: GET /api/parcels. Rules: GET /api/rules, POST /api/rules/approve {list,add}, POST /api/rules/undo.\n");
+    return res.end("PirateMail AI (Freya): base http://100.74.162.93:8811 (tailnet-only). Header X-AI-Key (Andrea hands it over). GET /api/ai/summary (piles+last 20 scrubbed), GET /api/ai/read?id=, GET /api/piles, GET /api/mails?pile= (trash included), GET /api/parcels. Propose rule diffs + new piles in chat; Andrea approves in UI. POST /api/ai/send + POST /api/ai/delete need X-Andrea-Approval (>=16 chars) + PIRATEMAIL_LIVE=1 else 403 dry-run, Trash-first. Piles: people(allowlist humans only), bills, bank, receipt, appointment, orders, parcels, accounts, security, codes(metadata only), newsletters, promo, spam, trash. POST /api/rules/create {name} open+audited (empty list, undo removes). No approve/send/delete by AI without Andrea.\n");
   }
   res.writeHead(404); res.end("no");
 });
