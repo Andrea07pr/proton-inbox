@@ -4,7 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { pileOf, loadRules, approveDiff, undoLast, isUnsure } from "./src/rules.js";
 import { extractTracking } from "./src/parcels.js";
-import { scrubForAI, checkApproval } from "./src/ai.js";
+import { scrubForAI, checkApproval, trashFirst } from "./src/ai.js";
 import { parseFetch, rfc2047, fetchGmail, storeGmail } from "./src/gmail.js";
 import { EventEmitter } from "node:events";
 
@@ -152,6 +152,25 @@ try {
   await j("/api/ai/undo", { method: "POST", headers: { "x-ai-key": "k123" } });
   assert.ok(!loadRules().zzbatch, "undos unwind batch");
 } finally { fs.writeFileSync(ib3, ib3Before); }
+const ib4 = path.join(ROOT, "data", "inbox.jsonl"), tb4 = path.join(ROOT, "data", "trash.jsonl");
+const ib4Before = fs.readFileSync(ib4, "utf8");
+let tb4Before = null; try { tb4Before = fs.readFileSync(tb4, "utf8"); } catch {}
+try {
+  storeGmail([{ id: "zztrash1", from: "a@x.it", subject: "junk one", snippet: "", date: "2026-12-25T00:00:00Z" }, { id: "zztrash2", from: "b@x.it", subject: "junk two", snippet: "", date: "2026-12-25T00:00:00Z" }]);
+  const tm = trashFirst("zztrash1");
+  assert.ok(tm && tm.id === "zztrash1", "trash-first moves local");
+  const sg4 = storeGmail([{ id: "zztrash1", from: "a@x.it", subject: "junk one", snippet: "", date: "2026-12-25T00:00:00Z" }, { id: "zztrash2", from: "b@x.it", subject: "junk two", snippet: "", date: "2026-12-25T00:00:00Z" }]);
+  assert.equal(sg4.stored, 0, "trashed not resurrected");
+  assert.equal(sg4.skipped, 1, "trashed skipped");
+  assert.ok(!fs.readFileSync(ib4, "utf8").includes("zztrash1"), "stays out of inbox");
+  const rs1 = await j("/api/trash/restore", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ id: "zztrash1" }) });
+  assert.ok(rs1.ok, "restore works");
+  assert.ok(fs.readFileSync(ib4, "utf8").includes("zztrash1"), "restored to inbox");
+  const rs9 = await j("/api/trash/restore", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ id: "ghost" }) });
+  assert.ok(rs9.error, "restore unknown 404");
+  const em1 = await j("/api/trash/empty", { method: "POST" });
+  assert.ok(em1.ok && typeof em1.emptied === "number", "empty works");
+} finally { fs.writeFileSync(ib4, ib4Before); if (tb4Before === null) { try { fs.unlinkSync(tb4); } catch {} } else fs.writeFileSync(tb4, tb4Before); }
 let k1 = await j("/api/kill", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ tap: 2, confirm: "Parrot" }) });
 assert.ok(k1.error, "tap 2 without tap 1 fails");
 k1 = await j("/api/kill", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ tap: 1 }) });

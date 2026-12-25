@@ -42,7 +42,7 @@ if (process.argv[1] && process.argv[1].endsWith("poller.js") && process.argv.inc
   } else {
     const mails = await fetchGmail({ user, appPass: pass, limit: 50 });
     const r = storeGmail(mails);
-    console.log("gmail imap.gmail.com:993 OPEN stored=" + r.stored + " updated=" + r.updated);
+    console.log("gmail imap.gmail.com:993 OPEN stored=" + r.stored + " updated=" + r.updated + " skipped=" + r.skipped);
     const c = firstPollCount();
     console.log("gmail real count total=" + c.total + " " + JSON.stringify(c.piles));
   }

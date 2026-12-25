@@ -10,6 +10,7 @@ import { pileOf } from "./rules.js";
 const HOST = "imap.gmail.com";
 const PORT = 993;
 const OUT = path.join(import.meta.dirname, "..", "data", "inbox.jsonl");
+const TRASH = path.join(import.meta.dirname, "..", "data", "trash.jsonl");
 
 // Minimal RFC2047 decode (=?utf-8?B..?= / =?..?Q..?=) so Italian subjects pile right.
 export function rfc2047(s) {
@@ -124,17 +125,22 @@ export async function fetchGmail({ user, appPass, limit = 50, connect = defaultC
   }
 }
 
-// Store with dedupe on stable gmail UID + pile refresh (taxonomy upgrades re-pile old mail). Never deletes lines.
+// Store with dedupe on stable gmail UID + pile refresh (taxonomy upgrades re-pile old mail). Never deletes lines. Trashed ids stay trashed (skipped, never resurrected) — Gmail itself is never touched.
 export function storeGmail(mails) {
   let lines = [];
   const have = new Map();
+  const trashed = new Set();
   try {
     lines = fs.readFileSync(OUT, "utf8").split("\n").filter(Boolean);
     lines.forEach((l, i) => { try { have.set(JSON.parse(l).id, i); } catch {} });
   } catch {}
-  let stored = 0, updated = 0;
+  try {
+    fs.readFileSync(TRASH, "utf8").split("\n").filter(Boolean).forEach((l) => { try { trashed.add(JSON.parse(l).id); } catch {} });
+  } catch {}
+  let stored = 0, updated = 0, skipped = 0;
   for (const m of mails || []) {
     if (!m || !m.id) continue;
+    if (trashed.has(m.id)) { skipped++; continue; }
     const pile = pileOf(m);
     if (have.has(m.id)) {
       try {
@@ -151,5 +157,6 @@ export function storeGmail(mails) {
     stored++;
   }
   if (stored || updated) fs.writeFileSync(OUT, lines.join("\n") + (lines.length ? "\n" : ""), { mode: 0o600 });
-  return { stored, updated };
+  return { stored, updated, skipped };
 }
+// NOTE: no Gmail-side delete, ever. Trash is local-only by Andrea's order: Gmail itself is never touched.

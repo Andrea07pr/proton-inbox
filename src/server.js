@@ -3,7 +3,7 @@ import http from "node:http";
 import fs from "node:fs";
 import path from "node:path";
 import { loadRules, pileOf, approveDiff, undoLast, createPile, pileNames } from "./rules.js";
-import { checkKey, checkApproval, scrubForAI, audit, rateLimited, sendGate, deleteGate, trashFirst, moveMailById } from "./ai.js";
+import { checkKey, checkApproval, scrubForAI, audit, rateLimited, sendGate, deleteGate, trashFirst, moveMailById, restoreTrash, emptyTrash } from "./ai.js";
 import { isUnsure } from "./rules.js";
 import { parcelsFromMails } from "./parcels.js";
 const ROOT = path.join(import.meta.dirname, "..");
@@ -136,9 +136,18 @@ const srv = http.createServer(async (req, res) => {
     const g = deleteGate(req);
     if (g.err) return J(g.status, { error: g.err, dryRun: true });
     const b = await body(req);
-    const moved = trashFirst(b.id); // Trash-first, never hard delete
+    const moved = trashFirst(b.id); // Trash-first, never hard delete; local only, Gmail never touched
     if (!moved) return J(404, { error: "unknown id" });
     return J(200, { ok: true, trashed: moved.id });
+  }
+  if (u.pathname === "/api/trash/restore" && req.method === "POST") { // take one mail back out of trash
+    const b = await body(req);
+    const r = restoreTrash(b.id);
+    if (!r) return J(404, { error: "unknown id" });
+    return J(200, { ok: true, mail: scrubForAI(r) });
+  }
+  if (u.pathname === "/api/trash/empty" && req.method === "POST") { // clear local trash; cleared mails return on next poll
+    return J(200, { ok: true, ...emptyTrash() });
   }
   if (u.pathname === "/api/kill" && req.method === "POST") {
     const b = await body(req);

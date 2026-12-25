@@ -3,7 +3,7 @@
 // Codes pile: alert metadata-only, code value never in API/summary/AI output. No delete/send without Andrea exact approval.
 import fs from "node:fs";
 import path from "node:path";
-import { pileToList, pileNames, approveDiff } from "./rules.js";
+import { pileToList, pileNames, approveDiff, pileOf } from "./rules.js";
 const AUDIT = path.join(import.meta.dirname, "..", "data", "audit.log");
 export function checkKey(req) {
   const k = req.headers["x-ai-key"];
@@ -80,6 +80,30 @@ export function moveMailById(id, pile, add) {
   fs.writeFileSync(INBOX, lines.join("\n") + "\n");
   audit("move", { id, pile, add: word });
   return { ok: true, id, pile, add: word };
+}
+// Trash housekeeping (local only): restore one mail to inbox, or empty the whole trash.
+// Emptied mails return on next poll (Gmail still has them) — empty = un-hide-all, not gone-forever.
+export function restoreTrash(id) {
+  let lines = [];
+  try { lines = fs.readFileSync(TRASH, "utf8").split("\n").filter(Boolean); } catch { return null; }
+  const idx = lines.findIndex((l) => { try { return String(JSON.parse(l).id) === String(id); } catch { return false; } });
+  if (idx < 0) return null;
+  const m = JSON.parse(lines[idx]);
+  lines.splice(idx, 1);
+  fs.writeFileSync(TRASH, lines.length ? lines.join("\n") + "\n" : "", { mode: 0o600 });
+  const rec = { ...m };
+  delete rec.trashedAt;
+  try { rec.pile = pileOf(rec); } catch {}
+  fs.appendFileSync(INBOX, JSON.stringify(rec) + "\n", { mode: 0o600 });
+  audit("restore", { id });
+  return rec;
+}
+export function emptyTrash() {
+  let n = 0;
+  try { n = fs.readFileSync(TRASH, "utf8").split("\n").filter(Boolean).length; } catch {}
+  fs.writeFileSync(TRASH, "", { mode: 0o600 });
+  audit("trash-empty", { n });
+  return { emptied: n };
 }
 export function scrubForAI(mail) {
   if (mail.pile === "codes") return { id: mail.id, pile: "codes", from: mail.from, date: mail.date, note: "code available in mailbox only" };

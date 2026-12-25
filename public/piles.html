@@ -79,6 +79,12 @@ async function load(){
 async function openPile(name){
  $("piles").hidden=true;$("mails").hidden=false;$("mtitle").textContent=name;
  const j=await (await fetch("/api/mails?pile="+encodeURIComponent(name))).json();
+ if(name==="trash"){
+  $("mlist").innerHTML='<div class="row"><button class="act" id="emptytrash">Empty trash</button></div><p class="small">Local only — cleared mails return on next poll.</p>'+(j.mails||[]).map((m,i)=>'<div class="mail"><div class="from">'+esc(m.from)+'</div><div class="subj">'+esc(m.subject||"(no subject)")+'</div><div class="date">'+romeD(m.date)+'</div><div class="row"><button class="act" data-i="'+i+'">Restore</button></div></div>').join("");
+  document.querySelectorAll("#mlist button.act[data-i]").forEach((b)=>b.onclick=async()=>{await fetch("/api/trash/restore",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({id:j.mails[+b.dataset.i].id})});openPile("trash");});
+  const eb=$("emptytrash");eb.onclick=async()=>{if(eb.dataset.armed){await fetch("/api/trash/empty",{method:"POST"});openPile("trash");}else{eb.dataset.armed="1";eb.textContent="Tap again to empty";setTimeout(()=>{eb.dataset.armed="";eb.textContent="Empty trash";},10000);}};
+  return;
+ }
  $("mlist").innerHTML=(j.mails||[]).map((m,i)=>{
   const opts=Object.keys(RULEKEY).filter((k)=>k!==name).map((k)=>'<option value="'+k+'">'+k+"</option>").join("");
   return '<div class="mail"><div class="from">'+esc(m.from)+'</div><div class="subj">'+esc(m.subject||"(no subject)")+'</div><div class="date">'+romeD(m.date)+'</div><div class="row"><select id="mv'+i+'">'+opts+'</select><button class="act" data-i="'+i+'">Move</button></div></div>';

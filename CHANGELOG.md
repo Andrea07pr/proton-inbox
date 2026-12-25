@@ -4,6 +4,10 @@
 - What/why: tailscale serve 8445 proxies 127.0.0.1:8811 but server bound tailnet-only → 502. HOST now comma-list, both bound.
 - Files: src/server.js. Undo: git revert.
 
+## 2026-12-25 — trash restore+empty, respect-trash (Diamond Karen, BeerCan; Andrea go)
+- What/why: local-only trash (Gmail never touched); re-poll skips trashed; UI restore per mail + empty-trash (cleared return on next poll). Remote Gmail delete REVERTED per Andrea.
+- Files: src/gmail.js src/poller.js src/server.js src/ai.js public/piles.html test.js. Undo: git revert.
+
 ## 2026-12-25 — all 14 piles always (Diamond Karen, BeerCan; Andrea go)
 - What/why: empty piles (trash/spam/bank/appointment/…) listed with 0; batch move/approve examples in FREYA.md.
 - Files: src/server.js test.js docs/FREYA.md. Undo: git revert.
