@@ -7,7 +7,7 @@ import { checkKey, checkApproval, scrubForAI, audit, rateLimited, sendGate, dele
 import { parcelsFromMails } from "./parcels.js";
 const ROOT = path.join(import.meta.dirname, "..");
 const PORT = Number(process.env.PORT || 8811);
-const HOST = process.env.HOST || "127.0.0.1"; // Rusty systemd sets HOST=Rusty tailnet IP (tailnet-only, never public)
+const HOSTS = (process.env.HOST || "127.0.0.1").split(",").map((s) => s.trim()).filter(Boolean); // Rusty: "127.0.0.1,100.74.162.93" (tailscale serve 8445 needs localhost; tile needs tailnet; never public)
 function inbox() { try { return fs.readFileSync(path.join(ROOT, "data", "inbox.jsonl"), "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l)); } catch { return []; } }
 function pilesOf(mails) {
   let rules = {};
@@ -126,5 +126,5 @@ const srv = http.createServer(async (req, res) => {
   }
   res.writeHead(404); res.end("no");
 });
-if (process.argv[1] && process.argv[1].endsWith("server.js")) srv.listen(PORT, HOST, () => console.log("proton-inbox listening " + HOST + ":" + PORT));
+if (process.argv[1] && process.argv[1].endsWith("server.js")) for (const h of HOSTS) srv.listen(PORT, h, () => console.log("proton-inbox listening " + h + ":" + PORT));
 export { srv, inbox, pilesOf };
