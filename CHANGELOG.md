@@ -1,5 +1,9 @@
 # CHANGELOG proton-inbox (PirateMail)
 
+## 2026-12-25 — 502 fix: listen localhost+tailnet (Diamond Karen, BeerCan; Andrea go)
+- What/why: tailscale serve 8445 proxies 127.0.0.1:8811 but server bound tailnet-only → 502. HOST now comma-list, both bound.
+- Files: src/server.js. Undo: git revert.
+
 ## 2026-12-25 — Freya connector + 14 piles (Diamond Karen, BeerCan; Andrea go)
 - What/why: piles bank/receipt/appointment/orders/parcels/accounts/newsletters, people allowlist-only (fallback newsletters), trash pile in API + mails, create-pile endpoint + UI button (rules follow, undo removes), FREYA.md scope doc, storeGmail pile refresh.
 - Files: data/rules.json src/rules.js src/server.js src/gmail.js src/poller.js public/piles.html test.js docs/FREYA.md VERSIONE.txt. Undo: git revert.
