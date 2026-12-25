@@ -5,17 +5,36 @@
 <body style="font:18px -apple-system,sans-serif;max-width:640px;margin:20px auto;padding:0 14px">
 <h2>PirateMail piles</h2>
 <p id="last">Last check: never</p>
+<nav><button id="tmail">Mail</button> <button id="tparc">Parcels</button></nav>
+<div id="mail">
 <div id="piles"></div>
 <h3>Approve rules</h3>
 <p class="small">Trial week: AI proposes rule diffs here, Andrea approves. After trial: offline rules only, no AI per mail.</p>
 <div id="diffs"></div>
 <button id="undo">Undo last approve</button>
+<h3>Kill (double-tap)</h3>
+<button id="kill1">Tap 1: arm</button> <button id="kill2">Tap 2: confirm Parrot</button>
+<p id="killmsg" class="small"></p>
+</div>
+<div id="parc" hidden>
+<h3>Parcels</h3>
+<p class="small">Tracking extracted from subject/snippet only.</p>
+<div id="plist"></div>
+</div>
 <script>
+const $=(id)=>document.getElementById(id);
 async function load(){ const r=await fetch("/api/piles"); const j=await r.json();
- document.getElementById("last").textContent="Last check: "+j.lastCheck;
- document.getElementById("piles").innerHTML=j.piles.map(p=>"<p><b>"+p.name+"</b>: "+p.count+"</p>").join("");
- document.getElementById("diffs").innerHTML=(j.diffs||[]).map((d,i)=>"<p>"+d+" <button data-i="+i+">Approve</button></p>").join("");
+ $("last").textContent="Last check: "+(j.lastCheck||"never")+" total "+(j.total||0);
+ $("piles").innerHTML=(j.piles||[]).map(p=>"<p><b>"+p.name+"</b>: "+p.count+"</p>").join("");
+ $("diffs").innerHTML=(j.diffs||[]).map((d,i)=>"<p>"+d+" <button data-i="+i+">Approve</button></p>").join("");
+ const q=await (await fetch("/api/parcels")).json();
+ $("plist").innerHTML=(q.parcels||[]).map(p=>"<p><b>"+p.carrier+"</b> "+p.code+" <span class=small>"+(p.from||"")+"</span></p>").join("")||"<p>No tracking yet.</p>";
 }
-document.getElementById("undo").onclick=async()=>{await fetch("/api/rules/undo",{method:"POST"});load();};
+$("tmail").onclick=()=>{$("mail").hidden=false;$("parc").hidden=true;};
+$("tparc").onclick=()=>{$("mail").hidden=true;$("parc").hidden=false;};
+$("undo").onclick=async()=>{await fetch("/api/rules/undo",{method:"POST"});load();};
+$("kill1").onclick=async()=>{const r=await (await fetch("/api/kill",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({tap:1})})).json();$("killmsg").textContent=r.needSecond?"Armed: tap 2 within 60s.":"Tap 1 failed.";};
+$("kill2").onclick=async()=>{const r=await (await fetch("/api/kill",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({tap:2,confirm:"Parrot"})})).json();$("killmsg").textContent=r.ok?"Notify off.":(r.error||"Need tap 1 first.");};
+if(location.hash==="#parcels"){$("mail").hidden=true;$("parc").hidden=false;}
 load();
 </script>

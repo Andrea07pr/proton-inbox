@@ -17,6 +17,47 @@ export function checkApproval(req) {
 export function audit(action, meta) {
   fs.appendFileSync(AUDIT, new Date().toISOString() + " " + action + " " + JSON.stringify(meta || {}).slice(0, 300) + "\n", { mode: 0o600 });
 }
+// 60/h per key, fail-open (quota error never breaks API)
+const hits = new Map();
+export function rateLimited(key) {
+  try {
+    const h = String(Math.floor(Date.now() / 3600000));
+    const k = (key || "?") + "|" + h;
+    const n = (hits.get(k) || 0) + 1;
+    hits.set(k, n);
+    return n > 60;
+  } catch { return false; }
+}
+export function liveGo() { return process.env.PIRATEMAIL_LIVE === "1"; } // No real send/delete till Andrea go
+export function sendGate(req) {
+  // Returns {ok} or {err,status}. Approval exact go + LIVE flag both required.
+  if (!checkApproval(req)) { audit("send-refused", { why: "no-approval" }); return { err: "Andrea approval needed", status: 403 }; }
+  if (!liveGo()) { audit("send-refused", { why: "not-live" }); return { err: "dry-run only till Andrea go", status: 403 }; }
+  return { ok: true };
+}
+export function deleteGate(req) {
+  if (!checkApproval(req)) { audit("delete-refused", { why: "no-approval" }); return { err: "Andrea approval needed", status: 403 }; }
+  if (!liveGo()) { audit("delete-refused", { why: "not-live" }); return { err: "dry-run only till Andrea go", status: 403 }; }
+  return { ok: true };
+}
+const INBOX = path.join(import.meta.dirname, "..", "data", "inbox.jsonl");
+const TRASH = path.join(import.meta.dirname, "..", "data", "trash.jsonl");
+export function trashFirst(id) {
+  // Trash-first delete: move line inbox->trash, never hard delete.
+  let lines = [];
+  try { lines = fs.readFileSync(INBOX, "utf8").split("\n").filter(Boolean); } catch { return null; }
+  const keep = [];
+  let moved = null;
+  for (const l of lines) {
+    try { const m = JSON.parse(l); if (String(m.id) === String(id) && !moved) { moved = m; continue; } } catch {}
+    keep.push(l);
+  }
+  if (!moved) return null;
+  fs.writeFileSync(INBOX, keep.length ? keep.join("\n") + "\n" : "");
+  fs.appendFileSync(TRASH, JSON.stringify({ ...moved, trashedAt: new Date().toISOString() }) + "\n", { mode: 0o600 });
+  audit("delete-trash", { id });
+  return moved;
+}
 export function scrubForAI(mail) {
   if (mail.pile === "codes") return { id: mail.id, pile: "codes", from: mail.from, date: mail.date, note: "code available in mailbox only" };
   return mail;

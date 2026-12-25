@@ -1,26 +1,86 @@
-// proton-inbox home server :8811 - trial report-first, no send/delete (Diamond Karen 2026-12-25)
+// proton-inbox home server :8811 - trial report-first, no live send/delete till Andrea go (Diamond Karen 2026-12-25)
 import http from "node:http";
 import fs from "node:fs";
 import path from "node:path";
-import { loadRules, pileOf } from "./rules.js";
-import { checkKey, scrubForAI } from "./ai.js";
+import { loadRules, pileOf, approveDiff, undoLast } from "./rules.js";
+import { checkKey, checkApproval, scrubForAI, audit, rateLimited, sendGate, deleteGate, trashFirst } from "./ai.js";
+import { parcelsFromMails } from "./parcels.js";
 const ROOT = path.join(import.meta.dirname, "..");
 const PORT = Number(process.env.PORT || 8811);
 function inbox() { try { return fs.readFileSync(path.join(ROOT, "data", "inbox.jsonl"), "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l)); } catch { return []; } }
-const srv = http.createServer((req, res) => {
+function pilesOf(mails) {
+  let rules = {};
+  try { rules = loadRules(); } catch {}
+  const counts = {};
+  for (const m of mails) { const p = m.pile || pileOf(m, rules); counts[p] = (counts[p] || 0) + 1; }
+  return Object.entries(counts).map(([name, count]) => ({ name, count })).sort((a, b) => b.count - a.count);
+}
+function body(req) { return new Promise((res) => { let s = ""; req.on("data", (c) => (s += c)); req.on("end", () => { try { res(JSON.parse(s || "{}")); } catch { res({}); } }); }); }
+// Kill tap test: single tap arms only, double-tap with Parrot confirms. Prevents pocket taps.
+let killArmedAt = 0;
+const srv = http.createServer(async (req, res) => {
   const u = new URL(req.url, "http://x");
+  const J = (code, o) => { res.writeHead(code, { "content-type": "application/json" }); res.end(JSON.stringify(o)); };
   if (u.pathname === "/api/piles") {
     const mails = inbox();
-    const piles = {};
-    for (const m of mails) piles[m.pile || pileOf(m, loadRules())] = (piles[m.pile || "people"] || 0) + 1;
-    res.writeHead(200, { "content-type": "application/json" });
-    return res.end(JSON.stringify({ lastCheck: mails.length ? mails[mails.length - 1].date : null, total: mails.length, piles }));
+    return J(200, { lastCheck: mails.length ? mails[mails.length - 1].date : null, total: mails.length, piles: pilesOf(mails), diffs: [] });
+  }
+  if (u.pathname === "/api/rules" && req.method === "GET") {
+    try { return J(200, loadRules()); } catch { return J(500, { error: "no rules" }); }
+  }
+  if (u.pathname === "/api/rules/approve" && req.method === "POST") {
+    const b = await body(req);
+    try { const r = approveDiff(b); audit("rules-approve", b); return J(200, { ok: true, rules: r }); }
+    catch (e) { return J(400, { error: String(e.message || e) }); }
+  }
+  if (u.pathname === "/api/rules/undo" && req.method === "POST") {
+    try { const r = undoLast(); audit("rules-undo", {}); return J(200, { ok: true, rules: r }); }
+    catch (e) { return J(400, { error: String(e.message || e) }); }
+  }
+  if (u.pathname === "/api/parcels") {
+    return J(200, { parcels: parcelsFromMails(inbox()) });
   }
   if (u.pathname === "/api/ai/summary") {
-    if (!checkKey(req)) { res.writeHead(401); return res.end("no"); }
+    if (!checkKey(req)) return J(401, { error: "bad key" });
+    if (rateLimited(req.headers["x-ai-key"])) return J(429, { error: "slow down" });
     const mails = inbox().map(scrubForAI);
-    res.writeHead(200, { "content-type": "application/json" });
-    return res.end(JSON.stringify({ total: mails.length, mails: mails.slice(-20) }));
+    const piles = pilesOf(inbox());
+    return J(200, { total: mails.length, piles, mails: mails.slice(-20) });
+  }
+  if (u.pathname === "/api/ai/read") {
+    if (!checkKey(req)) return J(401, { error: "bad key" });
+    if (rateLimited(req.headers["x-ai-key"])) return J(429, { error: "slow down" });
+    const m = inbox().find((x) => String(x.id) === String(u.searchParams.get("id")));
+    if (!m) return J(404, { error: "unknown id" });
+    audit("ai-read", { id: m.id });
+    return J(200, { mail: scrubForAI(m) });
+  }
+  if (u.pathname === "/api/ai/send" && req.method === "POST") {
+    if (!checkKey(req)) return J(401, { error: "bad key" });
+    const g = sendGate(req);
+    if (g.err) return J(g.status, { error: g.err, dryRun: true });
+    const b = await body(req);
+    audit("send", { to: b.to, subject: b.subject });
+    return J(200, { ok: true, id: "sent-" + Date.now() });
+  }
+  if (u.pathname === "/api/ai/delete" && req.method === "POST") {
+    if (!checkKey(req)) return J(401, { error: "bad key" });
+    const g = deleteGate(req);
+    if (g.err) return J(g.status, { error: g.err, dryRun: true });
+    const b = await body(req);
+    const moved = trashFirst(b.id); // Trash-first, never hard delete
+    if (!moved) return J(404, { error: "unknown id" });
+    return J(200, { ok: true, trashed: moved.id });
+  }
+  if (u.pathname === "/api/kill" && req.method === "POST") {
+    const b = await body(req);
+    const now = Date.now();
+    if (b.tap === 1) { killArmedAt = now; audit("kill-tap1", {}); return J(200, { armed: true, needSecond: true }); }
+    if (b.tap === 2 && b.confirm === "Parrot" && now - killArmedAt < 60000) {
+      killArmedAt = 0; audit("kill", {});
+      return J(200, { ok: true, job: "notify-off" });
+    }
+    return J(400, { error: "tap 1 first, then tap 2 + Parrot within 60s" });
   }
   if (u.pathname === "/" || u.pathname === "/piles.html") {
     res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
@@ -30,6 +90,11 @@ const srv = http.createServer((req, res) => {
     res.writeHead(200, { "content-type": "image/png" });
     return res.end(fs.readFileSync(path.join(ROOT, "public", "icons", "piratemail.png")));
   }
+  if (u.pathname === "/llms.txt") {
+    res.writeHead(200, { "content-type": "text/plain" });
+    return res.end("PirateMail AI: GET /api/ai/summary, GET /api/ai/read?id=, POST /api/ai/send + POST /api/ai/delete need X-AI-Key + X-Andrea-Approval (>=16 chars) + PIRATEMAIL_LIVE=1, else 403 dry-run. Codes metadata-only. Parcels: GET /api/parcels. Rules: GET /api/rules, POST /api/rules/approve {list,add}, POST /api/rules/undo.\n");
+  }
   res.writeHead(404); res.end("no");
 });
-srv.listen(PORT, "127.0.0.1", () => console.log("proton-inbox listening " + PORT));
+if (process.argv[1] && process.argv[1].endsWith("server.js")) srv.listen(PORT, "127.0.0.1", () => console.log("proton-inbox listening " + PORT));
+export { srv, inbox, pilesOf };

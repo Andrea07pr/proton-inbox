@@ -1,1 +1,1 @@
-PirateMail trial week 1 — offline rules, report-first
+PirateMail trial week 2 — finish build, Bridge hands login

@@ -4,8 +4,27 @@ import fs from "node:fs";
 import path from "node:path";
 import { pileOf } from "./rules.js";
 const OUT = path.join(import.meta.dirname, "..", "data", "inbox.jsonl");
-// Placeholder poller: real IMAP fetch lands here at deploy on Rusty.
+// Real IMAP fetch lands here at deploy on Rusty (Bridge localhost:1143).
 // Stores only {id,from,subject,snippet,date,pile}. No bodies. Codes: metadata only.
+import net from "node:net";
+export function bridgeProbe(host = "127.0.0.1", port = 1143, ms = 1500) {
+  return new Promise((resolve) => {
+    const s = net.connect(port, host);
+    const done = (open) => { try { s.destroy(); } catch {} resolve(open); };
+    s.setTimeout(ms);
+    s.once("connect", () => done(true));
+    s.once("timeout", () => done(false));
+    s.once("error", () => done(false));
+  });
+}
+export function firstPollCount() {
+  try {
+    const lines = fs.readFileSync(OUT, "utf8").split("\n").filter(Boolean);
+    const piles = {};
+    for (const l of lines) { const m = JSON.parse(l); piles[m.pile] = (piles[m.pile] || 0) + 1; }
+    return { total: lines.length, piles };
+  } catch { return { total: 0, piles: {} }; }
+}
 export function store(mails) {
   const lines = mails.map((m) => JSON.stringify({
     id: m.id, from: m.from, subject: m.subject,
@@ -14,4 +33,9 @@ export function store(mails) {
   }));
   fs.appendFileSync(OUT, lines.join("\n") + "\n", { mode: 0o600 });
 }
-console.log("poller placeholder - wire IMAP Bridge localhost:1143 at deploy, out=" + OUT);
+if (process.argv[1] && process.argv[1].endsWith("poller.js")) {
+  const open = await bridgeProbe();
+  const c = firstPollCount();
+  console.log("bridge localhost:1143 " + (open ? "OPEN" : "OFF (Andrea hands login, see docs/BRIDGE_LOGIN.md)"));
+  console.log("piles real count total=" + c.total + " " + JSON.stringify(c.piles));
+}
