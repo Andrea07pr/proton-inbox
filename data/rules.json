@@ -2,7 +2,8 @@
   "version": 1,
   "updated": "2026-12-25",
   "people_allowlist": [
-    "andrea@example.com"
+    "andrea@example.com",
+    "customercare favero electronics <support@favero.com>"
   ],
   "codes": [
     "verification code",
@@ -13,7 +14,9 @@
     "security",
     "password reset",
     "2fa",
-    "login alert"
+    "login alert",
+    "nexths",
+    "strava"
   ],
   "parcels": [
     "tracking",
@@ -21,7 +24,9 @@
     "shipped",
     "corriere",
     "in consegna",
-    "delivery"
+    "delivery",
+    "inpost",
+    "pacco"
   ],
   "receipt": [
     "ricevuta",
@@ -30,7 +35,9 @@
     "pagamento ricevuto",
     "payment confirmation",
     "pagata",
-    "pagato"
+    "pagato",
+    "anthropic",
+    "abbonamento"
   ],
   "bills": [
     "fattura",
@@ -38,7 +45,8 @@
     "bolletta",
     "payment due",
     "da pagare",
-    "scadenza"
+    "scadenza",
+    "wifi"
   ],
   "bank": [
     "banca",
@@ -68,7 +76,12 @@
     "benvenuto su",
     "verify your email",
     "contratto",
-    "attivazione"
+    "attivazione",
+    "sodeven",
+    "github",
+    "termius",
+    "password personale",
+    "run failed"
   ],
   "newsletters": [
     "newsletter",
@@ -79,7 +92,9 @@
     "sale",
     "offerta",
     "sconto",
-    "promo"
+    "promo",
+    "instagram",
+    "storie"
   ],
   "spam_words": [
     "lottery",
