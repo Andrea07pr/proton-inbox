@@ -2,7 +2,7 @@
 import http from "node:http";
 import fs from "node:fs";
 import path from "node:path";
-import { loadRules, pileOf, approveDiff, undoLast, createPile } from "./rules.js";
+import { loadRules, pileOf, approveDiff, undoLast, createPile, pileNames } from "./rules.js";
 import { checkKey, checkApproval, scrubForAI, audit, rateLimited, sendGate, deleteGate, trashFirst, moveMailById } from "./ai.js";
 import { isUnsure } from "./rules.js";
 import { parcelsFromMails } from "./parcels.js";
@@ -16,6 +16,7 @@ function pilesOf(mails) {
   const counts = {};
   for (const m of mails) { const p = m.pile || pileOf(m, rules); counts[p] = (counts[p] || 0) + 1; }
   try { const tl = fs.readFileSync(path.join(ROOT, "data", "trash.jsonl"), "utf8").split("\n").filter(Boolean).length; if (tl) counts.trash = (counts.trash || 0) + tl; } catch {}
+  for (const p of new Set([...pileNames(rules), "trash"])) if (!counts[p]) counts[p] = 0; // all 14 piles always, empties included
   return Object.entries(counts).map(([name, count]) => ({ name, count })).sort((a, b) => b.count - a.count);
 }
 function body(req) { return new Promise((res) => { let s = ""; req.on("data", (c) => (s += c)); req.on("end", () => { try { res(JSON.parse(s || "{}")); } catch { res({}); } }); }); }

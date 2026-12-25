@@ -9,6 +9,8 @@ Do NOT use casa-fantozzi or any other address: this connector lives only here. W
 - `GET /api/ai/delta?since=ISO` — only mail newer than cursor, scrubbed, cap 50.
 - `GET /api/ai/read?id=` — one scrubbed mail.
 - Batch write, key-locked + audited, one call each: `POST /api/ai/move-batch {moves:[{id,pile,add?}]}` (trash refused), `POST /api/ai/approve-batch {rules:[{list,add}]}`, `POST /api/ai/create {name}`, `POST /api/ai/undo`.
+- Example move (live-tested): `{"moves":[{"id":"gmail-65286","pile":"parcels","add":"inpost"}]}` → `{"results":[{"ok":true,...}]}`. Rule: `add` MUST occur in the mail's subject/snippet (sender address only works for `people`, which matches From).
+- Example approve: `{"rules":[{"list":"promo","add":"saldi"}]}` → per-rule `{ok}` or `{error}`. Bad entries fail singly, rest still apply.
 - `GET /api/piles`, `GET /api/mails?pile=` (trash included), `GET /api/parcels`, `GET /api/rules` — open, same trust zone as the UI.
 - Piles: people (allowlist humans ONLY), bills, bank, receipt, appointment, orders, parcels, accounts, security, codes (metadata only — values never leave the mailbox), newsletters, promo, spam, trash. Unknown senders fall to newsletters, never people.
 - Never stored/sent anywhere: bodies, code values, the AI key, approval tokens.
