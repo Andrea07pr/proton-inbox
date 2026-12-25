@@ -18,7 +18,8 @@ Do NOT use casa-fantozzi or any other address: this connector lives only here. W
 ## Rules of the game
 - Fast flow (token-poor): summary (counts + unsure) → delta since cursor → ONE move-batch + ONE approve-batch → done. Undo available to both.
 - Freya moves/creates/approves directly, key-locked + audited. Trash moves refused (delete gate owns trash).
-- Andrea: send/delete exact go per action (`X-Andrea-Approval` 16+ chars) + `PIRATEMAIL_LIVE=1`, else 403 dry-run. Delete is Trash-first, never hard. Sends/deletes NEVER via Freya alone.
+- Andrea: send/delete exact go per action (`X-Andrea-Approval` 16+ chars) + `PIRATEMAIL_LIVE=1`, else 403 dry-run. Delete is Trash-first, never hard. Approved delete ALSO Gmail-Trashes (soft, 30d, untrash restores both sides); `dryRunGmailTrash=true` in settings blocks the Gmail push. Sends/deletes NEVER via Freya alone.
+- Real clean (2026-12-25, live-tested one sample + undo): trash here = Trash on Gmail. `GET /api/settings` (poll rate, dry-run, auto-trash piles, goodIds); UI auto-trashes fresh promo/newsletters local-only (Gmail push stays explicit); Keep button flags good mail (never re-piled, skips auto-trash); Freya batch: same single/batch endpoints + `/api/ai/delete` approval path.
 - Limits: 60/h per key, fail-open (quota errors never break reads). Every gated refusal + read + kill lands in `audit.log`.
 
 ## Trial week flow
