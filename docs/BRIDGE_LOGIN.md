@@ -2,7 +2,7 @@
 
 Bridge runs on Rusty only, localhost:1143. Secret in Rusty `~/.proton-bridge-secret` mode 600. Never git/chat.
 
-1. Rusty: `proton-bridge --cli` → login with Proton user + Bridge password (from Proton settings).
+1. Rusty: `protonmail-bridge --cli` → login with Proton user + Bridge password (from Proton settings).
 2. Rusty: check `ss -ltn | grep 1143` shows 127.0.0.1:1143.
 3. Rusty: `node ~/applicazioni/proton-inbox/src/poller.js` → expect `bridge localhost:1143 OPEN`.
 4. BeerCan first poll: `node src/poller.js` → `OFF` is fine (Bridge lives on Rusty); real count comes from Rusty `data/inbox.jsonl`.
