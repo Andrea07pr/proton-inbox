@@ -10,3 +10,4 @@ console.log("PIRATEMAIL DAILY REPORT " + new Date().toISOString().slice(0, 10));
 console.log("total " + mails.length + " piles: " + JSON.stringify(piles));
 console.log("last check " + (mails.length ? mails[mails.length - 1].date : "never"));
 console.log("trial week: AI proposes rule diffs, Andrea approves in piles.html. Codes: count only, no values.");
+console.log("source " + (process.env.GMAIL_USER ? "gmail" : "bridge") + " (Bridge frozen: Pino weekly clean, registry data/proton-registry.json)");

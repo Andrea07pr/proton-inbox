@@ -1,1 +1,1 @@
-PirateMail trial week 2 — finish build, Bridge hands login
+PirateMail Gmail week 3 — Gmail read-only, Proton manual (Pino clean)

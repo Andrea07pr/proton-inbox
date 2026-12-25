@@ -1,5 +1,7 @@
 data/inbox.jsonl
 data/audit.log
 .env*
+.dev.vars
+.secrets.*
 *.local
 node_modules/

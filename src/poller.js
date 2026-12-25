@@ -33,7 +33,20 @@ export function store(mails) {
   }));
   fs.appendFileSync(OUT, lines.join("\n") + "\n", { mode: 0o600 });
 }
-if (process.argv[1] && process.argv[1].endsWith("poller.js")) {
+if (process.argv[1] && process.argv[1].endsWith("poller.js") && process.argv.includes("--gmail")) {
+  const { fetchGmail, storeGmail } = await import("./gmail.js");
+  const user = process.env.GMAIL_USER || "", pass = process.env.GMAIL_APP_PASSWORD || "";
+  if (!user || !pass) {
+    console.log("gmail needs GMAIL_USER + GMAIL_APP_PASSWORD env (Google App Password, typed on Rusty, never chat)");
+    process.exitCode = 2;
+  } else {
+    const mails = await fetchGmail({ user, appPass: pass, limit: 50 });
+    console.log("gmail imap.gmail.com:993 OPEN stored=" + storeGmail(mails));
+    const c = firstPollCount();
+    console.log("gmail real count total=" + c.total + " " + JSON.stringify(c.piles));
+  }
+}
+if (process.argv[1] && process.argv[1].endsWith("poller.js") && !process.argv.includes("--gmail")) {
   const open = await bridgeProbe();
   const c = firstPollCount();
   console.log("bridge localhost:1143 " + (open ? "OPEN" : "OFF (Andrea hands login, see docs/BRIDGE_LOGIN.md)"));

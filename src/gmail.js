@@ -1,0 +1,143 @@
+// src/gmail.js - Gmail read-only IMAP fetch, headers/snippets only (Diamond Karen 2026-12-25)
+// READ-ONLY by construction: LOGIN, SELECT, FETCH with BODY.PEEK, LOGOUT. No STORE, no EXPUNGE, no DELETE.
+// Creds: GMAIL_USER + GMAIL_APP_PASSWORD env only (Google App Password, typed on Rusty). Never git, never log.
+// Real samples only: snippet = first 200 chars of text part. Codes stay metadata-only at API layer (scrubForAI).
+import tls from "node:tls";
+import fs from "node:fs";
+import path from "node:path";
+import { pileOf } from "./rules.js";
+
+const HOST = "imap.gmail.com";
+const PORT = 993;
+const OUT = path.join(import.meta.dirname, "..", "data", "inbox.jsonl");
+
+// Minimal RFC2047 decode (=?utf-8?B..?= / =?..?Q..?=) so Italian subjects pile right.
+export function rfc2047(s) {
+  return String(s || "").replace(/=\?([^?\s]+)\?([bBqQ])\?([^?]*)\?=/g, (_, _cs, enc, t) => {
+    try {
+      if (enc.toUpperCase() === "B") return Buffer.from(t, "base64").toString("utf8");
+      const raw = t.replace(/_/g, " ").replace(/=([0-9A-Fa-f]{2})/g, (_m, h) => String.fromCharCode(parseInt(h, 16)));
+      return Buffer.from(raw, "latin1").toString("utf8");
+    } catch { return t; }
+  });
+}
+
+function unfold(h) { return h.replace(/\r\n[ \t]+/g, " "); }
+function header(h, name) {
+  const m = unfold(h).match(new RegExp("^" + name + ":\\s*(.+)$", "im"));
+  return m ? rfc2047(m[1].trim()) : "";
+}
+
+// Send one tagged command, read until its tagged completion. latin1 = 1 char per byte, literal math stays exact.
+function cmd(sock, tag, line, ms = 20000) {
+  return new Promise((resolve, reject) => {
+    let buf = Buffer.alloc(0);
+    const done = new RegExp("^" + tag + " (OK|NO|BAD)", "m");
+    const to = setTimeout(() => { cleanup(); reject(new Error("imap timeout " + tag)); }, ms);
+    function cleanup() { clearTimeout(to); sock.off("data", onData); sock.off("error", onErr); sock.off("close", onErr); }
+    function onErr(e) { cleanup(); reject(e || new Error("imap closed")); }
+    function onData(c) {
+      buf = Buffer.concat([buf, c]);
+      const s = buf.toString("latin1");
+      if (done.test(s)) { cleanup(); resolve(s); }
+    }
+    sock.on("data", onData); sock.on("error", onErr); sock.on("close", onErr);
+    sock.write(tag + " " + line + "\r\n");
+  });
+}
+
+// Parse FETCH responses into per-message header/text literals. Byte-walks {n} literals.
+export function parseFetch(res) {
+  const buf = Buffer.isBuffer(res) ? res : Buffer.from(String(res), "latin1");
+  const out = [];
+  let pos = 0;
+  const peekLine = () => { const e = buf.indexOf("\r\n", pos); return e < 0 ? null : buf.toString("latin1", pos, e); };
+  while (true) {
+    const line = peekLine();
+    if (line === null) break;
+    const st = line.match(/^\* (\d+) FETCH \(/);
+    if (!st) { pos = buf.indexOf("\r\n", pos) + 2; if (pos < 2) break; continue; }
+    const uid = (buf.toString("latin1", pos, pos + 300).match(/UID (\d+)/) || [])[1];
+    const m = { id: "gmail-" + (uid || ("seq-" + st[1])), header: "", text: "" };
+    const chunk = buf.toString("latin1", pos);
+    const litRe = /\{(\d+)\}\r\n/g;
+    let lm;
+    const blobs = [];
+    while ((lm = litRe.exec(chunk))) {
+      const start = pos + lm.index + lm[0].length;
+      blobs.push(buf.slice(start, start + Number(lm[1])));
+    }
+    if (blobs[0]) m.header = blobs[0].toString("latin1");
+    if (blobs[1]) m.text = blobs[1].toString("utf8");
+    if (!blobs[1] && blobs[0] && /TEXT/i.test(chunk.slice(0, 400))) m.text = blobs[0].toString("utf8");
+    out.push(m);
+    const end = chunk.search(/\r\n\)\r\n/);
+    if (end < 0) break;
+    pos = pos + end + 5;
+  }
+  return out;
+}
+
+function snippetOf(text) {
+  return String(text || "").replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim().slice(0, 200);
+}
+
+function toMail(p) {
+  const from = header(p.header, "From");
+  const subject = header(p.header, "Subject");
+  const date = header(p.header, "Date");
+  return { id: p.id, from, subject, snippet: snippetOf(p.text), date };
+}
+
+const defaultConnect = () => new Promise((resolve, reject) => {
+  const s = tls.connect(PORT, HOST, { servername: HOST });
+  s.once("secureConnect", () => resolve(s));
+  s.once("error", reject);
+});
+
+export async function fetchGmail({ user, appPass, limit = 50, connect = defaultConnect }) {
+  if (!user || !appPass) throw new Error("need GMAIL_USER + GMAIL_APP_PASSWORD");
+  const sock = await connect();
+  try {
+    const greet = await cmd(sock, "k0", "NOOP");
+    void greet;
+    const q = (s) => '"' + String(s).replace(/\\/g, "\\\\").replace(/"/g, '\\"') + '"';
+    const login = await cmd(sock, "k1", "LOGIN " + q(user) + " " + q(appPass));
+    if (!/^k1 OK/m.test(login)) throw new Error("gmail login refused");
+    const sel = await cmd(sock, "k2", "SELECT INBOX");
+    const ex = sel.match(/\* (\d+) EXISTS/);
+    const total = ex ? Number(ex[1]) : 0;
+    if (!total) return [];
+    const lo = Math.max(1, total - limit + 1);
+    const h = await cmd(sock, "k3", `FETCH ${lo}:${total} (UID BODY.PEEK[HEADER.FIELDS (FROM SUBJECT DATE MESSAGE-ID)])`);
+    const t = await cmd(sock, "k4", `FETCH ${lo}:${total} (UID BODY.PEEK[TEXT]<0.300>)`);
+    const heads = parseFetch(h);
+    const texts = new Map(parseFetch(t).map((p) => [p.id, p.text]));
+    // UID in second FETCH may differ from sequence ids: match by order as fallback.
+    return heads.map((p, idx) => {
+      const tx = texts.get(p.id) ?? [...texts.values()][idx] ?? "";
+      return toMail({ ...p, text: tx });
+    });
+  } finally {
+    try { await cmd(sock, "k9", "LOGOUT", 5000); } catch {}
+    try { sock.destroy(); } catch {}
+  }
+}
+
+// Append-only store with dedupe on stable gmail UID. Never modifies existing lines.
+export function storeGmail(mails) {
+  let have = new Set();
+  try {
+    const lines = fs.readFileSync(OUT, "utf8").split("\n").filter(Boolean);
+    for (const l of lines) { try { have.add(JSON.parse(l).id); } catch {} }
+  } catch {}
+  const fresh = (mails || []).filter((m) => m && m.id && !have.has(m.id));
+  if (!fresh.length) return 0;
+  const lines = fresh.map((m) => JSON.stringify({
+    id: m.id, from: m.from, subject: m.subject,
+    snippet: String(m.snippet || "").slice(0, 200),
+    date: m.date, pile: pileOf(m), source: "gmail",
+  }));
+  fs.appendFileSync(OUT, lines.join("\n") + "\n", { mode: 0o600 });
+  return fresh.length;
+}

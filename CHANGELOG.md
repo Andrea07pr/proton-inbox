@@ -1,5 +1,9 @@
 # CHANGELOG proton-inbox (PirateMail)
 
+## 2026-12-25 — Gmail part (Diamond Karen, BeerCan; Andrea go)
+- What/why: Gmail read-only IMAP (headers/snippets, UID dedupe, no STORE/DELETE), poller --gmail + report source tag, tile reads inbox truth, Proton manual (Pino clean + registry), Bridge frozen.
+- Files: src/gmail.js src/poller.js src/report.js docs/GMAIL.md docs/PROTON.md data/proton-registry.json lib/piratemail.mjs (megaditta) test.js VERSIONE.txt .gitignore. Undo: git revert.
+
 ## 2026-12-25 — finish trial build (Diamond Karen, BeerCan; Andrea go)
 - What/why: Mail tab piles/rules approve+undo, Parcels tab tracking extract, AI summary/read + send/delete gated (approval + LIVE flag, Trash-first, codes metadata-only), kill double-tap, Bridge login doc, test.js PASS.
 - Files: src/server.js src/ai.js src/rules.js src/poller.js src/parcels.js public/piles.html docs/BRIDGE_LOGIN.md test.js. Undo: git revert.

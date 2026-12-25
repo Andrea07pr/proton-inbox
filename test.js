@@ -5,6 +5,8 @@ import path from "node:path";
 import { pileOf, loadRules, approveDiff, undoLast } from "./src/rules.js";
 import { extractTracking } from "./src/parcels.js";
 import { scrubForAI, checkApproval } from "./src/ai.js";
+import { parseFetch, rfc2047, fetchGmail, storeGmail } from "./src/gmail.js";
+import { EventEmitter } from "node:events";
 
 const ROOT = import.meta.dirname;
 // rules
@@ -29,6 +31,50 @@ try {
   const back = undoLast();
   assert.ok(!back.promo.includes("testword-karen"));
 } finally { fs.writeFileSync(rulesPath, before); try { fs.unlinkSync(path.join(ROOT, "data", "rule-history.jsonl")); } catch {} }
+// gmail: real-shape transcript parse, read-only wire, store dedupe (inbox backup/restore)
+assert.equal(rfc2047("=?UTF-8?B?UGFjY28gw6ggcXVp?="), "Pacco \u00e8 qui");
+class FakeSock extends EventEmitter {
+  constructor(script) { super(); this.script = script; this.sent = []; }
+  write(s) {
+    this.sent.push(String(s));
+    const k = Object.keys(this.script).find((t) => String(s).startsWith(t + " "));
+    const chunk = k ? this.script[k] : k + " BAD unknown\r\n";
+    setImmediate(() => this.emit("data", Buffer.from(chunk, "latin1")));
+  }
+  destroy() {}
+}
+{
+  const subj1 = "Pacco RA123456789IT in consegna";
+  const h1 = "From: Poste <poste@poste.it>\r\nSubject: =?UTF-8?B?" + Buffer.from(subj1, "utf8").toString("base64") + "?=\r\nDate: Thu, 25 Dec 2026 09:00:00 +0100\r\nMessage-ID: <a@poste.it>\r\n\r\n";
+  const t1 = "Gentile cliente, il tuo pacco viaggia.\r\n";
+  const h2 = "From: Banca <noreply@banca.it>\r\nSubject: Your verification code\r\nDate: Thu, 25 Dec 2026 09:05:00 +0100\r\nMessage-ID: <b@banca.it>\r\n\r\n";
+  const t2 = "Use this code 999999 now.\r\n";
+  const fh = (uid, h) => "* 1 FETCH (UID " + uid + " BODY[HEADER] {" + Buffer.byteLength(h) + "}\r\n" + h + ")\r\n";
+  const ft = (uid, t) => "* 1 FETCH (UID " + uid + " BODY[TEXT] {" + Buffer.byteLength(t) + "}\r\n" + t + ")\r\n";
+  const script = {
+    k0: "* OK ready\r\nk0 OK done\r\n",
+    k1: "k1 OK authenticated\r\n",
+    k2: "* 100 EXISTS\r\nk2 OK selected\r\n",
+    k3: fh(1001, h1) + fh(1002, h2) + "k3 OK fetched\r\n",
+    k4: ft(1001, t1) + ft(1002, t2) + "k4 OK fetched\r\n",
+    k9: "k9 OK bye\r\n",
+  };
+  let sock;
+  const mails = await fetchGmail({ user: "u", appPass: "p", limit: 2, connect: async () => (sock = new FakeSock(script)) });
+  assert.equal(mails.length, 2, "two mails parsed");
+  assert.equal(mails[0].id, "gmail-1001");
+  assert.equal(mails[0].subject, subj1, "rfc2047 subject decoded");
+  assert.equal(pileOf(mails[1], r), "codes", "otp piles to codes");
+  assert.ok(!/STORE|EXPUNGE/i.test(sock.sent.join("\n")), "read-only wire");
+  const ib = path.join(ROOT, "data", "inbox.jsonl");
+  const ibBefore = fs.readFileSync(ib, "utf8");
+  try {
+    assert.equal(storeGmail(mails), 2, "stores 2 fresh");
+    assert.equal(storeGmail(mails), 0, "re-poll stores 0 (UID dedupe)");
+    const { parcelsFromMails } = await import("./src/parcels.js");
+    assert.ok(parcelsFromMails(mails).some((t) => t.code === "RA123456789IT"), "S10 parcels tab");
+  } finally { fs.writeFileSync(ib, ibBefore); }
+}
 // server endpoints (random port, fake key)
 process.env.PROTON_AI_KEY = "k123";
 const { srv } = await import("./src/server.js");
