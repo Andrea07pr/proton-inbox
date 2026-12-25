@@ -7,6 +7,7 @@ import { checkKey, checkApproval, scrubForAI, audit, rateLimited, sendGate, dele
 import { parcelsFromMails } from "./parcels.js";
 const ROOT = path.join(import.meta.dirname, "..");
 const PORT = Number(process.env.PORT || 8811);
+const HOST = process.env.HOST || "127.0.0.1"; // Rusty systemd sets HOST=Rusty tailnet IP (tailnet-only, never public)
 function inbox() { try { return fs.readFileSync(path.join(ROOT, "data", "inbox.jsonl"), "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l)); } catch { return []; } }
 function pilesOf(mails) {
   let rules = {};
@@ -39,6 +40,12 @@ const srv = http.createServer(async (req, res) => {
   }
   if (u.pathname === "/api/parcels") {
     return J(200, { parcels: parcelsFromMails(inbox()) });
+  }
+  if (u.pathname === "/api/mails") {
+    // Pile drill-down for the UI: latest 50, codes scrubbed. Same trust zone as / (localhost/tailnet UI).
+    const pile = String(u.searchParams.get("pile") || "");
+    const mails = inbox().filter((m) => (m.pile || "") === pile).slice(-50).reverse().map(scrubForAI);
+    return J(200, { pile, mails });
   }
   if (u.pathname === "/api/ai/summary") {
     if (!checkKey(req)) return J(401, { error: "bad key" });
@@ -86,9 +93,17 @@ const srv = http.createServer(async (req, res) => {
     res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
     return res.end(fs.readFileSync(path.join(ROOT, "public", "piles.html"), "utf8"));
   }
-  if (u.pathname === "/icons/piratemail.png") { // (Diamond Karen 2026-12-25) wax-seal logo, Andrea's art
-    res.writeHead(200, { "content-type": "image/png" });
-    return res.end(fs.readFileSync(path.join(ROOT, "public", "icons", "piratemail.png")));
+  if (u.pathname === "/manifest.webmanifest") { // (Diamond Karen 2026-12-25) PWA install, iPhone home screen
+    res.writeHead(200, { "content-type": "application/manifest+json" });
+    return res.end(fs.readFileSync(path.join(ROOT, "public", "manifest.webmanifest")));
+  }
+  if (u.pathname.startsWith("/icons/")) { // wax-seal logo, Andrea's art (basename only, no ..)
+    const f = path.basename(u.pathname);
+    if (!f.endsWith(".png")) { res.writeHead(404); return res.end("no"); }
+    try {
+      res.writeHead(200, { "content-type": "image/png", "cache-control": "public, max-age=86400" });
+      return res.end(fs.readFileSync(path.join(ROOT, "public", "icons", f)));
+    } catch { res.writeHead(404); return res.end("no"); }
   }
   if (u.pathname === "/llms.txt") {
     res.writeHead(200, { "content-type": "text/plain" });
@@ -96,5 +111,5 @@ const srv = http.createServer(async (req, res) => {
   }
   res.writeHead(404); res.end("no");
 });
-if (process.argv[1] && process.argv[1].endsWith("server.js")) srv.listen(PORT, "127.0.0.1", () => console.log("proton-inbox listening " + PORT));
+if (process.argv[1] && process.argv[1].endsWith("server.js")) srv.listen(PORT, HOST, () => console.log("proton-inbox listening " + HOST + ":" + PORT));
 export { srv, inbox, pilesOf };

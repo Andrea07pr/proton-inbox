@@ -1,0 +1,1 @@
+{"name": "PirateMail", "short_name": "PirateMail", "start_url": "/piles.html", "scope": "/", "display": "standalone", "background_color": "#1c1c22", "theme_color": "#7a1f1f", "icons": [{"src": "/icons/piratemail.png", "sizes": "180x180", "type": "image/png"}]}

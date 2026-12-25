@@ -1,5 +1,9 @@
 # CHANGELOG proton-inbox (PirateMail)
 
+## 2026-12-25 — PWA UI + tailnet bind (Diamond Karen, BeerCan; Andrea go)
+- What/why: pretty mobile UI (seal header, Rome time, pile drill-down + move + undo, kill), PWA manifest + apple-touch-icon, /api/mails, HOST env (Rusty binds tailnet IP, never public).
+- Files: public/piles.html public/manifest.webmanifest src/server.js test.js. Undo: git revert.
+
 ## 2026-12-25 — LIVE=1 go (Diamond Karen, BeerCan; Andrea go)
 - What/why: Andrea authorized real send/delete; recorded pending AI key + server start on Rusty. Key is the real guard (approval length-checked only).
 - Files: docs/GMAIL.md. Undo: git revert.

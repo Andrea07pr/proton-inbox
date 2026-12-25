@@ -1,40 +1,98 @@
 <!doctype html>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>PirateMail piles</title>
+<html lang="it">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>PirateMail</title>
 <link rel="icon" type="image/png" href="/icons/piratemail.png?v=1">
-<body style="font:18px -apple-system,sans-serif;max-width:640px;margin:20px auto;padding:0 14px">
-<h2>PirateMail piles</h2>
-<p id="last">Last check: never</p>
-<nav><button id="tmail">Mail</button> <button id="tparc">Parcels</button></nav>
+<link rel="apple-touch-icon" href="/icons/piratemail.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="PirateMail">
+<meta name="theme-color" content="#7a1f1f">
+<link rel="manifest" href="/manifest.webmanifest">
+<style>
+:root{--seal:#7a1f1f;--ink:#1c1c22;--mut:#6d6d78;--bg:#f6f4ef;--card:#fff}
+*{box-sizing:border-box}
+body{font:17px/1.45 -apple-system,"Segoe UI",sans-serif;margin:0;background:var(--bg);color:var(--ink)}
+header{background:var(--ink);color:#fff;padding:calc(10px + env(safe-area-inset-top)) 16px 12px;display:flex;gap:12px;align-items:center}
+header img{width:52px;height:52px;border-radius:50%}
+header h1{font-size:21px;margin:0}
+header p{margin:2px 0 0;font-size:13px;color:#c9c2b8}
+main{max-width:640px;margin:0 auto;padding:12px 14px calc(20px + env(safe-area-inset-bottom))}
+nav.tabs{display:flex;gap:8px;margin:4px 0 12px}
+nav.tabs button{flex:1;min-height:48px;font-size:17px;border:2px solid var(--seal);border-radius:12px;background:#fff;color:var(--seal)}
+nav.tabs button.on{background:var(--seal);color:#fff}
+.card{background:var(--card);border-radius:14px;padding:14px;margin:0 0 10px;box-shadow:0 1px 3px #0002;width:100%;text-align:left;font-size:17px;border:1px solid #e5e0d5}
+div.card{min-height:60px;display:flex;justify-content:space-between;align-items:center;gap:10px;cursor:pointer}
+.card b{font-size:18px}
+.card .n{background:var(--seal);color:#fff;border-radius:20px;padding:2px 12px;font-size:16px;flex:none}
+.mail{border-top:1px solid #eee;padding:10px 2px}
+.mail .from{font-weight:700}
+.mail .subj{margin:2px 0}
+.mail .date{font-size:13px;color:var(--mut)}
+.row{display:flex;gap:8px;margin-top:8px}
+select,button.act{min-height:44px;font-size:16px;border-radius:10px;border:1px solid #ccc;background:#fff}
+button.act{background:var(--seal);color:#fff;border-color:var(--seal);padding:0 16px}
+button.ghost{background:#fff;color:var(--ink)}
+h3{margin:18px 0 8px}
+.small{font-size:13px;color:var(--mut)}
+#killmsg{margin-top:8px;font-weight:700}
+.back{min-height:44px;font-size:16px;background:none;border:none;color:var(--seal);padding:8px 0}
+</style>
+<header><img src="/icons/piratemail.png" alt="seal"><div><h1>PirateMail</h1><p id="last">Last check: never</p></div></header>
+<main>
+<nav class="tabs"><button id="tmail" class="on">Mail</button><button id="tparc">Parcels</button></nav>
 <div id="mail">
 <div id="piles"></div>
-<h3>Approve rules</h3>
-<p class="small">Trial week: AI proposes rule diffs here, Andrea approves. After trial: offline rules only, no AI per mail.</p>
-<div id="diffs"></div>
-<button id="undo">Undo last approve</button>
+<div id="mails" hidden><button class="back" id="back">‹ All piles</button><h3 id="mtitle"></h3><div id="mlist"></div></div>
+<div id="rulesbox" hidden><h3>Approve rules</h3><p class="small">Trial week: AI proposes, Andrea approves. After trial: offline only.</p><div id="diffs"></div><div class="row"><button class="act ghost" id="undo">Undo last approve</button></div></div>
 <h3>Kill (double-tap)</h3>
-<button id="kill1">Tap 1: arm</button> <button id="kill2">Tap 2: confirm Parrot</button>
-<p id="killmsg" class="small"></p>
+<div class="row"><button class="act ghost" id="kill1">Tap 1: arm</button><button class="act ghost" id="kill2">Tap 2: confirm</button></div>
+<p id="killmsg"></p>
 </div>
-<div id="parc" hidden>
-<h3>Parcels</h3>
-<p class="small">Tracking extracted from subject/snippet only.</p>
-<div id="plist"></div>
-</div>
+<div id="parc" hidden><h3>Parcels</h3><p class="small">Tracking from subject/snippet only.</p><div id="plist"></div></div>
+</main>
 <script>
 const $=(id)=>document.getElementById(id);
-async function load(){ const r=await fetch("/api/piles"); const j=await r.json();
- $("last").textContent="Last check: "+(j.lastCheck||"never")+" total "+(j.total||0);
- $("piles").innerHTML=(j.piles||[]).map(p=>"<p><b>"+p.name+"</b>: "+p.count+"</p>").join("");
- $("diffs").innerHTML=(j.diffs||[]).map((d,i)=>"<p>"+d+" <button data-i="+i+">Approve</button></p>").join("");
+const rome=new Intl.DateTimeFormat("it-IT",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit",timeZone:"Europe/Rome"});
+const romeD=(s)=>{try{const d=new Date(s);return isNaN(d)?s:rome.format(d);}catch{return s;}};
+const RULEKEY={people:"people_allowlist",spam:"spam_words",bills:"bills",security:"security",codes:"codes",promo:"promo"};
+const guessWord=(m,target)=>{if(target==="people")return m.from;const w=(m.subject||"").toLowerCase().split(/[^a-z0-9]+/).find((x)=>x.length>=4);return w||m.from;};
+async function load(){
+ const r=await (await fetch("/api/piles")).json();
+ $("last").textContent="Last check: "+(r.lastCheck?romeD(r.lastCheck):"never")+" · "+(r.total||0)+" mail";
+ $("piles").innerHTML=(r.piles||[]).map((p)=>'<div class="card" data-p="'+p.name+'" role="button" tabindex="0"><b>'+p.name+'</b><span class="n">'+p.count+"</span></div>").join("");
+ document.querySelectorAll("#piles .card").forEach((b)=>b.onclick=()=>openPile(b.dataset.p));
+ const rb=await (await fetch("/api/rules")).json().catch(()=>({}));
+ const dk=Object.keys(rb).filter((k)=>k!=="updated"&&k!=="version");
+ $("rulesbox").hidden=!dk.length;
  const q=await (await fetch("/api/parcels")).json();
- $("plist").innerHTML=(q.parcels||[]).map(p=>"<p><b>"+p.carrier+"</b> "+p.code+" <span class=small>"+(p.from||"")+"</span></p>").join("")||"<p>No tracking yet.</p>";
+ $("plist").innerHTML=(q.parcels||[]).map((p)=>'<div class="mail"><b>'+p.carrier+"</b> "+p.code+'<div class="date">'+(p.from||"")+"</div></div>").join("")||"<p>No tracking yet.</p>";
 }
-$("tmail").onclick=()=>{$("mail").hidden=false;$("parc").hidden=true;};
-$("tparc").onclick=()=>{$("mail").hidden=true;$("parc").hidden=false;};
+async function openPile(name){
+ $("piles").hidden=true;$("mails").hidden=false;$("mtitle").textContent=name;
+ const j=await (await fetch("/api/mails?pile="+encodeURIComponent(name))).json();
+ $("mlist").innerHTML=(j.mails||[]).map((m,i)=>{
+  const opts=Object.keys(RULEKEY).filter((k)=>k!==name).map((k)=>'<option value="'+k+'">'+k+"</option>").join("");
+  return '<div class="mail"><div class="from">'+esc(m.from)+'</div><div class="subj">'+esc(m.subject||"(no subject)")+'</div><div class="date">'+romeD(m.date)+'</div><div class="row"><select id="mv'+i+'">'+opts+'</select><button class="act" data-i="'+i+'">Move</button></div></div>';
+ }).join("")||"<p>Empty.</p>";
+ document.querySelectorAll("#mlist button.act").forEach((b)=>b.onclick=()=>moveMail(j.mails[+b.dataset.i],$("mv"+b.dataset.i).value));
+}
+async function moveMail(m,target){
+ const add=guessWord(m,target);
+ const r=await (await fetch("/api/rules/approve",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({list:RULEKEY[target],add})})).json();
+ alert(r.ok?("Moved — rule added: "+add):("Failed: "+(r.error||"?")));
+ openPile(document.getElementById("mtitle").textContent);
+}
+const esc=(s)=>String(s||"").replace(/[&<>"]/g,(c)=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+$("back").onclick=()=>{$("mails").hidden=true;$("piles").hidden=false;};
+$("tmail").onclick=()=>{$("mail").hidden=false;$("parc").hidden=true;$("tmail").className="on";$("tparc").className="";};
+$("tparc").onclick=()=>{$("mail").hidden=true;$("parc").hidden=false;$("tparc").className="on";$("tmail").className="";};
 $("undo").onclick=async()=>{await fetch("/api/rules/undo",{method:"POST"});load();};
 $("kill1").onclick=async()=>{const r=await (await fetch("/api/kill",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({tap:1})})).json();$("killmsg").textContent=r.needSecond?"Armed: tap 2 within 60s.":"Tap 1 failed.";};
 $("kill2").onclick=async()=>{const r=await (await fetch("/api/kill",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({tap:2,confirm:"Parrot"})})).json();$("killmsg").textContent=r.ok?"Notify off.":(r.error||"Need tap 1 first.");};
-if(location.hash==="#parcels"){$("mail").hidden=true;$("parc").hidden=false;}
-load();
+if(location.hash==="#parcels")$("tparc").onclick();
+const qp=new URLSearchParams(location.search).get("pile");
+load().then(()=>{if(qp)openPile(qp);});
 </script>
