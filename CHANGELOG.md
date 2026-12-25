@@ -1,5 +1,9 @@
 # CHANGELOG proton-inbox (PirateMail)
 
+## 2026-12-25 — LIVE=1 go (Diamond Karen, BeerCan; Andrea go)
+- What/why: Andrea authorized real send/delete; recorded pending AI key + server start on Rusty. Key is the real guard (approval length-checked only).
+- Files: docs/GMAIL.md. Undo: git revert.
+
 ## 2026-12-25 — Gmail part (Diamond Karen, BeerCan; Andrea go)
 - What/why: Gmail read-only IMAP (headers/snippets, UID dedupe, no STORE/DELETE), poller --gmail + report source tag, tile reads inbox truth, Proton manual (Pino clean + registry), Bridge frozen.
 - Files: src/gmail.js src/poller.js src/report.js docs/GMAIL.md docs/PROTON.md data/proton-registry.json lib/piratemail.mjs (megaditta) test.js VERSIONE.txt .gitignore. Undo: git revert.

@@ -6,4 +6,9 @@
 4. No send/delete till Andrea go: 403 dry-run without approval + `PIRATEMAIL_LIVE=1`.
 
 Read-only, forever: LOGIN/SELECT/FETCH-PEEK/LOGOUT only. No STORE, no EXPUNGE, no DELETE — no cleanup in Gmail, real samples stay.
+
+## LIVE status
+- 2026-12-25: Andrea said GO on `PIRATEMAIL_LIVE=1` (real send/delete armed).
+- Live needs BOTH on Rusty where the server runs: `PROTON_AI_KEY=<Andrea mints>` + `PIRATEMAIL_LIVE=1`. Key = the real guard (approval header is length-checked only, so never leak the key).
+- Pending Andrea hands: mint key, start server (see step 2), revoke the chat-exposed App Password.
 Proton side stays manual: Pino weekly clean, see docs/PROTON.md.
