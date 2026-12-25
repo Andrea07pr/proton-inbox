@@ -1,17 +1,11 @@
 # MAC STATUS — READ THIS FIRST
 
 For any AI working on this repo online (Claude, Grok, Muse, Perplexity, or any other).
-Repo: proton-inbox. Written automatically by megaditta on Andrea's Mac at 2026-12-25T17:49:02.979Z (25/12/2026, 18:49:02 Europe/Rome).
+Repo: proton-inbox. Written automatically by megaditta on Andrea's Mac at 2026-12-25T17:59:02.629Z (25/12/2026, 18:59:02 Europe/Rome).
 
-## STATUS: NOT SYNCED — STOP
+## STATUS: SYNCED — you can work
 
-The Mac has work that is NOT on GitHub yet. Do NOT change anything in this repo.
-Tell Andrea first: he must commit and push from the Mac (or tell you to go ahead anyway).
-
-- The Mac has 1 commit not on GitHub:
-  - before: gmail part (read-only IMAP, tile truth, proton doc)
-- The Mac has 1 uncommitted file (names only):
-  - src/gmail.js
+The Mac has no work that GitHub is missing.
 
 ## Rules
 
