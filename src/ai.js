@@ -81,6 +81,24 @@ export function moveMailById(id, pile, add) {
   audit("move", { id, pile, add: word });
   return { ok: true, id, pile, add: word };
 }
+export function findTrash(id) {
+  try {
+    const lines = fs.readFileSync(TRASH, "utf8").split("\n").filter(Boolean);
+    for (const l of lines) { try { const m = JSON.parse(l); if (String(m.id) === String(id)) return m; } catch {} }
+  } catch {}
+  return null;
+}
+export function dropTrash(id) { // remove one line from local trash (returns on next poll; Gmail untouched)
+  let lines = [];
+  try { lines = fs.readFileSync(TRASH, "utf8").split("\n").filter(Boolean); } catch { return null; }
+  const idx = lines.findIndex((l) => { try { return String(JSON.parse(l).id) === String(id); } catch { return false; } });
+  if (idx < 0) return null;
+  const m = JSON.parse(lines[idx]);
+  lines.splice(idx, 1);
+  fs.writeFileSync(TRASH, lines.length ? lines.join("\n") + "\n" : "", { mode: 0o600 });
+  audit("trash-drop", { id });
+  return m;
+}
 // Trash housekeeping (local only): restore one mail to inbox, or empty the whole trash.
 // Emptied mails return on next poll (Gmail still has them) — empty = un-hide-all, not gone-forever.
 export function restoreTrash(id) {

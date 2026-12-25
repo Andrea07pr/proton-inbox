@@ -126,7 +126,9 @@ export async function fetchGmail({ user, appPass, limit = 50, connect = defaultC
 }
 
 // Store with dedupe on stable gmail UID + pile refresh (taxonomy upgrades re-pile old mail). Never deletes lines. Trashed ids stay trashed (skipped, never resurrected) — Gmail itself is never touched.
-export function storeGmail(mails) {
+export function storeGmail(mails, opts = {}) {
+  const good = new Set(opts.goodIds || []);
+  const auto = new Set(Object.keys(opts.autoTrashPiles || {}).filter((k) => opts.autoTrashPiles[k]));
   let lines = [];
   const have = new Map();
   const trashed = new Set();
@@ -137,26 +139,63 @@ export function storeGmail(mails) {
   try {
     fs.readFileSync(TRASH, "utf8").split("\n").filter(Boolean).forEach((l) => { try { trashed.add(JSON.parse(l).id); } catch {} });
   } catch {}
-  let stored = 0, updated = 0, skipped = 0;
+  let stored = 0, updated = 0, skipped = 0, autoTrashed = 0;
   for (const m of mails || []) {
     if (!m || !m.id) continue;
     if (trashed.has(m.id)) { skipped++; continue; }
     const pile = pileOf(m);
     if (have.has(m.id)) {
+      if (good.has(m.id)) continue; // good stays, never re-piled
       try {
         const cur = JSON.parse(lines[have.get(m.id)]);
         if (cur.pile !== pile) { lines[have.get(m.id)] = JSON.stringify({ ...cur, pile }); updated++; }
       } catch {}
       continue;
     }
-    lines.push(JSON.stringify({
+    const rec = {
       id: m.id, from: m.from, subject: m.subject,
       snippet: String(m.snippet || "").slice(0, 200),
       date: m.date, pile, source: "gmail",
-    }));
+    };
+    if (auto.has(pile) && !good.has(m.id)) { // auto app-trash: local only, Gmail push stays explicit
+      fs.appendFileSync(TRASH, JSON.stringify({ ...rec, trashedAt: new Date().toISOString(), auto: true }) + "\n", { mode: 0o600 });
+      autoTrashed++;
+      continue;
+    }
+    lines.push(JSON.stringify(rec));
     stored++;
   }
   if (stored || updated) fs.writeFileSync(OUT, lines.join("\n") + (lines.length ? "\n" : ""), { mode: 0o600 });
-  return { stored, updated, skipped };
+  return { stored, updated, skipped, autoTrashed };
 }
-// NOTE: no Gmail-side delete, ever. Trash is local-only by Andrea's order: Gmail itself is never touched.
+// Gmail Trash (soft, recoverable 30d) + untrash. Only called from explicit user/Freya-approved flows; poller only READS.
+export async function gmailTrash(uid, { user, appPass, connect = defaultConnect } = {}) {
+  if (!user || !appPass || !uid) return { ok: false, why: "no-creds" };
+  const sock = await connect();
+  try {
+    await cmd(sock, "g0", "NOOP");
+    const q = (s) => '"' + String(s).replace(/\\/g, "\\\\").replace(/"/g, '\\"') + '"';
+    const login = await cmd(sock, "g1", "LOGIN " + q(user) + " " + q(appPass));
+    if (!/^g1 OK/m.test(login)) return { ok: false, why: "login-refused" };
+    await cmd(sock, "g2", "SELECT INBOX");
+    const st = await cmd(sock, "g3", "UID STORE " + uid + " +X-GM-LABELS (\\Trash)");
+    if (!/^g3 OK/m.test(st)) return { ok: false, why: "store-refused" };
+    return { ok: true };
+  } catch (e) { return { ok: false, why: String((e && e.message) || e).slice(0, 80) }; }
+  finally { try { await cmd(sock, "g9", "LOGOUT", 5000); } catch {} try { sock.destroy(); } catch {} }
+}
+export async function gmailUntrash(uid, { user, appPass, connect = defaultConnect } = {}) {
+  if (!user || !appPass || !uid) return { ok: false, why: "no-creds" };
+  const sock = await connect();
+  try {
+    await cmd(sock, "g0", "NOOP");
+    const q = (s) => '"' + String(s).replace(/\\/g, "\\\\").replace(/"/g, '\\"') + '"';
+    const login = await cmd(sock, "g1", "LOGIN " + q(user) + " " + q(appPass));
+    if (!/^g1 OK/m.test(login)) return { ok: false, why: "login-refused" };
+    await cmd(sock, "g2", "SELECT INBOX");
+    const st = await cmd(sock, "g3", "UID STORE " + uid + " -X-GM-LABELS (\\Trash)");
+    if (!/^g3 OK/m.test(st)) return { ok: false, why: "store-refused" };
+    return { ok: true };
+  } catch (e) { return { ok: false, why: String((e && e.message) || e).slice(0, 80) }; }
+  finally { try { await cmd(sock, "g9", "LOGOUT", 5000); } catch {} try { sock.destroy(); } catch {} }
+}

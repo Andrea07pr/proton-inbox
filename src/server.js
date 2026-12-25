@@ -3,10 +3,18 @@ import http from "node:http";
 import fs from "node:fs";
 import path from "node:path";
 import { loadRules, pileOf, approveDiff, undoLast, createPile, pileNames } from "./rules.js";
-import { checkKey, checkApproval, scrubForAI, audit, rateLimited, sendGate, deleteGate, trashFirst, moveMailById, restoreTrash, emptyTrash } from "./ai.js";
+import { gmailTrash, gmailUntrash } from "./gmail.js";
+const DEFAULT_SETTINGS = { pollMinutes: 15, dryRunGmailTrash: false, autoTrashPiles: { promo: true, newsletters: true }, goodIds: [] };
+function loadSettings() {
+  try { const s = JSON.parse(fs.readFileSync(SETTINGS_FILE, "utf8")); return { ...DEFAULT_SETTINGS, ...s, autoTrashPiles: { ...DEFAULT_SETTINGS.autoTrashPiles, ...(s.autoTrashPiles || {}) } }; }
+  catch { return JSON.parse(JSON.stringify(DEFAULT_SETTINGS)); }
+}
+function saveSettings(s) { fs.writeFileSync(SETTINGS_FILE, JSON.stringify(s, null, 2) + "\n", { mode: 0o600 }); }
+import { checkKey, checkApproval, scrubForAI, audit, rateLimited, sendGate, deleteGate, trashFirst, moveMailById, restoreTrash, emptyTrash, findTrash, dropTrash } from "./ai.js";
 import { isUnsure } from "./rules.js";
 import { parcelsFromMails } from "./parcels.js";
 const ROOT = path.join(import.meta.dirname, "..");
+const SETTINGS_FILE = path.join(ROOT, "data", "settings.json");
 const PORT = Number(process.env.PORT || 8811);
 const HOSTS = (process.env.HOST || "127.0.0.1").split(",").map((s) => s.trim()).filter(Boolean); // localhost-only: tailnet reaches it via tailscale serve 8445 (tile + Freya share one door)
 function inbox() { try { return fs.readFileSync(path.join(ROOT, "data", "inbox.jsonl"), "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l)); } catch { return []; } }
@@ -136,9 +144,16 @@ const srv = http.createServer(async (req, res) => {
     const g = deleteGate(req);
     if (g.err) return J(g.status, { error: g.err, dryRun: true });
     const b = await body(req);
-    const moved = trashFirst(b.id); // Trash-first, never hard delete; local only, Gmail never touched
+    const moved = trashFirst(b.id); // Trash-first, never hard delete
     if (!moved) return J(404, { error: "unknown id" });
-    return J(200, { ok: true, trashed: moved.id });
+    let gmail = "local-only";
+    const uid = String(moved.id || "").startsWith("gmail-") ? String(moved.id).slice(6) : null;
+    if (uid && /^\d+$/.test(uid) && process.env.GMAIL_USER && process.env.GMAIL_APP_PASSWORD && !loadSettings().dryRunGmailTrash) {
+      try { const g = await gmailTrash(uid, { user: process.env.GMAIL_USER, appPass: process.env.GMAIL_APP_PASSWORD }); gmail = g.ok ? "trashed" : "failed:" + (g.why || "?"); }
+      catch { gmail = "failed"; }
+      audit("delete-gmail", { id: moved.id, gmail });
+    } else if (uid && loadSettings().dryRunGmailTrash) gmail = "dry-run";
+    return J(200, { ok: true, trashed: moved.id, gmail });
   }
   if (u.pathname === "/api/trash/restore" && req.method === "POST") { // take one mail back out of trash
     const b = await body(req);
@@ -148,6 +163,67 @@ const srv = http.createServer(async (req, res) => {
   }
   if (u.pathname === "/api/trash/empty" && req.method === "POST") { // clear local trash; cleared mails return on next poll
     return J(200, { ok: true, ...emptyTrash() });
+  }
+  if (u.pathname === "/api/trash/drop" && req.method === "POST") { // remove one mail from local trash (returns on next poll)
+    const b = await body(req);
+    const m = dropTrash(b.id);
+    if (!m) return J(404, { error: "unknown id" });
+    return J(200, { ok: true, dropped: m.id });
+  }
+  if (u.pathname === "/api/move" && req.method === "POST") { // UI Move: the mail itself moves AND the rule follows (one tap, audited)
+    const b = await body(req);
+    const r = moveMailById(b.id, b.pile, b.add);
+    if (!r) return J(404, { error: "unknown id" });
+    if (r.err) return J(400, { error: r.err });
+    return J(200, r);
+  }
+  if (u.pathname === "/api/settings" && req.method === "GET") return J(200, loadSettings()); // poll rate, dry-run, auto-trash, good
+  if (u.pathname === "/api/settings" && req.method === "POST") { // Andrea's hands / UI zone
+    const b = await body(req);
+    const s = loadSettings();
+    if (b.patch && typeof b.patch === "object") {
+      if (typeof b.patch.pollMinutes === "number" && b.patch.pollMinutes > 0) s.pollMinutes = Math.min(120, Math.floor(b.patch.pollMinutes));
+      if (typeof b.patch.dryRunGmailTrash === "boolean") s.dryRunGmailTrash = b.patch.dryRunGmailTrash;
+      if (b.patch.autoTrashPiles && typeof b.patch.autoTrashPiles === "object") s.autoTrashPiles = b.patch.autoTrashPiles;
+    }
+    if (typeof b.goodAdd === "string" && b.goodAdd && !s.goodIds.includes(b.goodAdd)) s.goodIds.push(b.goodAdd);
+    if (typeof b.goodDel === "string" && b.goodDel) s.goodIds = s.goodIds.filter((x) => x !== b.goodDel);
+    saveSettings(s);
+    audit("settings", { patch: Object.keys(b.patch || {}), goodAdd: !!b.goodAdd, goodDel: !!b.goodDel, goodN: s.goodIds.length });
+    return J(200, { ok: true, settings: s });
+  }
+  if (u.pathname === "/api/trash/batch" && req.method === "POST") { // batch remove; gmail:true also Gmail-Trashes (approved by Andrea, dry-run blocks)
+    const b = await body(req);
+    const ids = Array.isArray(b.ids) ? b.ids.slice(0, 100).map(String) : [];
+    const toGmail = !!b.gmail;
+    const s = loadSettings();
+    const results = [];
+    for (const id of ids) {
+      const m = trashFirst(id) || findTrash(id); // already-trashed ids skip straight to the Gmail push
+      if (!m) { results.push({ id, error: "unknown id" }); continue; }
+      let gmail = "local-only";
+      const uid = String(m.id || "").startsWith("gmail-") ? String(m.id).slice(6) : null;
+      if (toGmail && uid && /^\d+$/.test(uid) && process.env.GMAIL_USER && process.env.GMAIL_APP_PASSWORD && !s.dryRunGmailTrash) {
+        try { const g = await gmailTrash(uid, { user: process.env.GMAIL_USER, appPass: process.env.GMAIL_APP_PASSWORD }); gmail = g.ok ? "trashed" : "failed:" + (g.why || "?"); }
+        catch { gmail = "failed"; }
+        audit("trash-gmail", { id, gmail });
+      } else if (toGmail && s.dryRunGmailTrash) gmail = "dry-run";
+      results.push({ ok: true, id, gmail });
+    }
+    return J(200, { results });
+  }
+  if (u.pathname === "/api/trash/untrash" && req.method === "POST") { // restore local + Gmail label where possible
+    const b = await body(req);
+    const r = restoreTrash(b.id);
+    if (!r) return J(404, { error: "unknown id" });
+    let gmail = "local-only";
+    const uid = String(r.id || "").startsWith("gmail-") ? String(r.id).slice(6) : null;
+    if (uid && /^\d+$/.test(uid) && process.env.GMAIL_USER && process.env.GMAIL_APP_PASSWORD && !loadSettings().dryRunGmailTrash) {
+      try { const g = await gmailUntrash(uid, { user: process.env.GMAIL_USER, appPass: process.env.GMAIL_APP_PASSWORD }); gmail = g.ok ? "untrashed" : "failed:" + (g.why || "?"); }
+      catch { gmail = "failed"; }
+      audit("untrash-gmail", { id: r.id, gmail });
+    }
+    return J(200, { ok: true, mail: scrubForAI(r), gmail });
   }
   if (u.pathname === "/api/kill" && req.method === "POST") {
     const b = await body(req);

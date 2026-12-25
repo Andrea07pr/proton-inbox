@@ -52,6 +52,11 @@ h3{margin:18px 0 8px}
 <p class="small">Andrea + Freya, anytime. Empty word list; rules follow it at once; undo removes it.</p>
 <div class="row"><input id="newpile" placeholder="e.g. viaggi" maxlength="24"><button class="act" id="mkpile">Add</button></div>
 <p class="small" id="mkmsg"></p></div>
+<h3>Settings</h3>
+<div class="card" style="display:block;cursor:default"><div class="small" id="setline">…</div>
+<div id="autos"></div>
+<div class="row"><button class="act ghost" id="drybtn">…</button></div>
+<p class="small" id="goodline"></p><div id="goodlist"></div></div>
 <h3>Kill (double-tap)</h3>
 <div class="row"><button class="act ghost" id="kill1">Tap 1: arm</button><button class="act ghost" id="kill2">Tap 2: confirm</button></div>
 <p id="killmsg"></p>
@@ -80,32 +85,51 @@ async function openPile(name){
  $("piles").hidden=true;$("mails").hidden=false;$("mtitle").textContent=name;
  const j=await (await fetch("/api/mails?pile="+encodeURIComponent(name))).json();
  if(name==="trash"){
-  $("mlist").innerHTML='<div class="row"><button class="act" id="emptytrash">Empty trash</button></div><p class="small">Local only — cleared mails return on next poll.</p>'+(j.mails||[]).map((m,i)=>'<div class="mail"><div class="from">'+esc(m.from)+'</div><div class="subj">'+esc(m.subject||"(no subject)")+'</div><div class="date">'+romeD(m.date)+'</div><div class="row"><button class="act" data-i="'+i+'">Restore</button></div></div>').join("");
+  $("mlist").innerHTML='<div class="row"><label class="small"><input type="checkbox" id="selall"> all</label><button class="act" id="rmsel">Remove</button><button class="act" id="gmsel">+Gmail</button><button class="act" id="emptytrash">Empty</button></div><p class="small">Local only unless +Gmail (double-tap arms). Removed mails return on next poll.</p>'+(j.mails||[]).map((m,i)=>'<div class="mail"><label class="small"><input type="checkbox" class="tsel" data-i="'+i+'"></label><div class="from">'+esc(m.from)+'</div><div class="subj">'+esc(m.subject||"(no subject)")+'</div><div class="date">'+romeD(m.date)+'</div><div class="row"><button class="act" data-i="'+i+'">Restore</button><button class="act ghost" data-g="'+i+'">Gmail</button></div></div>').join("");
   document.querySelectorAll("#mlist button.act[data-i]").forEach((b)=>b.onclick=async()=>{await fetch("/api/trash/restore",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({id:j.mails[+b.dataset.i].id})});openPile("trash");});
-  const eb=$("emptytrash");eb.onclick=async()=>{if(eb.dataset.armed){await fetch("/api/trash/empty",{method:"POST"});openPile("trash");}else{eb.dataset.armed="1";eb.textContent="Tap again to empty";setTimeout(()=>{eb.dataset.armed="";eb.textContent="Empty trash";},10000);}};
+  const arm=(el,fn)=>{el.onclick=async()=>{if(el.dataset.armed){el.dataset.armed="";await fn();openPile("trash");}else{el.dataset.armed="1";const t=el.textContent;el.textContent="Tap again!";setTimeout(()=>{el.dataset.armed="";el.textContent=t;},10000);}};};
+  const sel=()=>[...document.querySelectorAll(".tsel")].filter((c)=>c.checked).map((c)=>j.mails[+c.dataset.i].id);
+  $("selall").onchange=(e)=>document.querySelectorAll(".tsel").forEach((c)=>c.checked=e.target.checked);
+  $("rmsel").onclick=async()=>{for(const id of sel())await fetch("/api/trash/drop",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({id})});openPile("trash");};
+  arm($("gmsel"),async()=>{await fetch("/api/trash/batch",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({ids:sel(),gmail:true})});});
+  document.querySelectorAll("#mlist button[data-g]").forEach((b)=>arm(b,async()=>{await fetch("/api/trash/batch",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({ids:[j.mails[+b.dataset.g].id],gmail:true})});}));
+  const eb=$("emptytrash");arm(eb,async()=>{await fetch("/api/trash/empty",{method:"POST"});});
   return;
  }
  $("mlist").innerHTML=(j.mails||[]).map((m,i)=>{
   const opts=Object.keys(RULEKEY).filter((k)=>k!==name).map((k)=>'<option value="'+k+'">'+k+"</option>").join("");
-  return '<div class="mail"><div class="from">'+esc(m.from)+'</div><div class="subj">'+esc(m.subject||"(no subject)")+'</div><div class="date">'+romeD(m.date)+'</div><div class="row"><select id="mv'+i+'">'+opts+'</select><button class="act" data-i="'+i+'">Move</button></div></div>';
+  return '<div class="mail"><div class="from">'+esc(m.from)+'</div><div class="subj">'+esc(m.subject||"(no subject)")+'</div><div class="date">'+romeD(m.date)+'</div><div class="row"><select id="mv'+i+'">'+opts+'</select><button class="act" data-i="'+i+'">Move</button><button class="act ghost" data-k="'+i+'">Keep</button></div></div>';
  }).join("")||"<p>Empty.</p>";
- document.querySelectorAll("#mlist button.act").forEach((b)=>b.onclick=()=>moveMail(j.mails[+b.dataset.i],$("mv"+b.dataset.i).value));
+ document.querySelectorAll("#mlist button.act[data-i]").forEach((b)=>b.onclick=()=>moveMail(j.mails[+b.dataset.i],$("mv"+b.dataset.i).value));
+ document.querySelectorAll("#mlist button[data-k]").forEach((b)=>b.onclick=async()=>{await fetch("/api/settings",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({goodAdd:j.mails[+b.dataset.k].id})});b.textContent="Kept";});
 }
 async function moveMail(m,target){
  const add=guessWord(m,target);
- const r=await (await fetch("/api/rules/approve",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({list:RULEKEY[target],add})})).json();
- alert(r.ok?("Moved — rule added: "+add):("Failed: "+(r.error||"?")));
+ const r=await (await fetch("/api/move",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({id:m.id,pile:target,add})})).json();
+ alert(r.ok?("Moved to "+target+" — rule: "+(r.add||add)):("Failed: "+(r.error||"?")));
  openPile(document.getElementById("mtitle").textContent);
 }
 const esc=(s)=>String(s||"").replace(/[&<>"]/g,(c)=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 $("back").onclick=()=>{$("mails").hidden=true;$("piles").hidden=false;};
 $("tmail").onclick=()=>{$("mail").hidden=false;$("parc").hidden=true;$("tmail").className="on";$("tparc").className="";};
 $("tparc").onclick=()=>{$("mail").hidden=true;$("parc").hidden=false;$("tparc").className="on";$("tmail").className="";};
+async function loadSettings(){
+ const s=await (await fetch("/api/settings")).json().catch(()=>null);
+ if(!s||s.pollMinutes===undefined)return;
+ $("setline").textContent="Poll every "+s.pollMinutes+" min · trash here = "+(s.dryRunGmailTrash?"DRY-RUN (no Gmail touch)":"Gmail Trash too (undo restores both)");
+ $("drybtn").textContent="Gmail push: "+(s.dryRunGmailTrash?"OFF":"ON — tap to pause");
+ $("drybtn").onclick=async()=>{await fetch("/api/settings",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({patch:{dryRunGmailTrash:!s.dryRunGmailTrash}})});loadSettings();};
+ $("autos").innerHTML=Object.keys(RULEKEY).filter((k)=>k!=="trash").map((k)=>'<label class="small" style="display:block;margin:6px 0"><input type="checkbox" data-auto="'+k+'"'+((s.autoTrashPiles||{})[k]?" checked")+"> auto-trash new "+k+"</label>").join("");
+ document.querySelectorAll("#autos input").forEach((c)=>c.onchange=async()=>{const p={...(s.autoTrashPiles||{})};p[c.dataset.auto]=c.checked;await fetch("/api/settings",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({patch:{autoTrashPiles:p}})});});
+ $("goodline").textContent="Good ("+(s.goodIds||[]).length+" kept, never re-piled):";
+ $("goodlist").innerHTML=(s.goodIds||[]).map((g)=>'<div class="small">…'+esc(String(g).slice(-8))+' <button class="act ghost" data-g="'+esc(g)+'">unkeep</button></div>').join("");
+ document.querySelectorAll("#goodlist button").forEach((b)=>b.onclick=async()=>{await fetch("/api/settings",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({goodDel:b.dataset.g})});loadSettings();});
+}
 $("undo").onclick=async()=>{await fetch("/api/rules/undo",{method:"POST"});load();};
 $("mkpile").onclick=async()=>{const v=$("newpile").value;const r=await (await fetch("/api/rules/create",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({name:v})})).json();$("mkmsg").textContent=r.ok?("Category "+v+" live."):("Failed: "+(r.error||"?"));if(r.ok){$("newpile").value="";load();}};
 $("kill1").onclick=async()=>{const r=await (await fetch("/api/kill",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({tap:1})})).json();$("killmsg").textContent=r.needSecond?"Armed: tap 2 within 60s.":"Tap 1 failed.";};
 $("kill2").onclick=async()=>{const r=await (await fetch("/api/kill",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({tap:2,confirm:"Parrot"})})).json();$("killmsg").textContent=r.ok?"Notify off.":(r.error||"Need tap 1 first.");};
 if(location.hash==="#parcels")$("tparc").onclick();
 const qp=new URLSearchParams(location.search).get("pile");
-load().then(()=>{if(qp)openPile(qp);});
+load().then(()=>{loadSettings();if(qp)openPile(qp);});
 </script>

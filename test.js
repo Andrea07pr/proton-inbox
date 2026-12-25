@@ -5,7 +5,7 @@ import path from "node:path";
 import { pileOf, loadRules, approveDiff, undoLast, isUnsure } from "./src/rules.js";
 import { extractTracking } from "./src/parcels.js";
 import { scrubForAI, checkApproval, trashFirst } from "./src/ai.js";
-import { parseFetch, rfc2047, fetchGmail, storeGmail } from "./src/gmail.js";
+import { parseFetch, rfc2047, fetchGmail, storeGmail, gmailTrash, gmailUntrash } from "./src/gmail.js";
 import { EventEmitter } from "node:events";
 
 const ROOT = import.meta.dirname;
@@ -183,5 +183,73 @@ const s403 = await j("/api/ai/send", { method: "POST", headers: { "content-type"
 assert.ok(s403.dryRun, "no live send till Andrea go");
 const d403 = await j("/api/ai/delete", { method: "POST", headers: { "content-type": "application/json", "x-ai-key": "k123" }, body: "{}" });
 assert.ok(d403.error, "delete needs approval");
+// UI move: the mail itself moves AND the rule follows; undo unwinds the rule
+const ib5 = path.join(ROOT, "data", "inbox.jsonl");
+const ib5Before = fs.readFileSync(ib5, "utf8");
+const rules5Before = fs.readFileSync(rulesPath, "utf8");
+try {
+  storeGmail([{ id: "zzmove1", from: "mover@x.it", subject: "zzzmove treno rapido", snippet: "", date: "2026-12-25T00:00:00Z" }]);
+  const mv1 = await j("/api/move", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ id: "zzmove1", pile: "promo", add: "zzzmove" }) });
+  assert.ok(mv1.ok && mv1.pile === "promo", "UI move moves the mail itself");
+  const pm = await j("/api/mails?pile=promo");
+  assert.ok(pm.mails.some((m) => m.id === "zzmove1"), "moved mail listed under target pile");
+  assert.ok(loadRules().promo.includes("zzzmove"), "rule follows the mail");
+  const mv9 = await j("/api/move", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ id: "ghost", pile: "promo" }) });
+  assert.ok(mv9.error, "move unknown 404");
+} finally { fs.writeFileSync(ib5, ib5Before); fs.writeFileSync(rulesPath, rules5Before); }
+// settings, good flags, auto-trash, drop, batch dry-run, untrash round-trip
+const sf = path.join(ROOT, "data", "settings.json");
+let sfBefore = null; try { sfBefore = fs.readFileSync(sf, "utf8"); } catch {}
+const ib6 = path.join(ROOT, "data", "inbox.jsonl"), tb6 = path.join(ROOT, "data", "trash.jsonl");
+const ib6Before = fs.readFileSync(ib6, "utf8");
+let tb6Before = null; try { tb6Before = fs.readFileSync(tb6, "utf8"); } catch {}
+try {
+  const st0 = await j("/api/settings");
+  assert.equal(st0.pollMinutes, 15, "default poll rate");
+  assert.equal(st0.dryRunGmailTrash, false, "live by default (Andrea ordered real)");
+  const st1 = await j("/api/settings", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ patch: { dryRunGmailTrash: true, pollMinutes: 30 }, goodAdd: "zzgood1" }) });
+  assert.ok(st1.ok && st1.settings.dryRunGmailTrash === true && st1.settings.pollMinutes === 30, "settings patch sticks");
+  assert.ok(st1.settings.goodIds.includes("zzgood1"), "goodAdd sticks");
+  const st2 = await j("/api/settings", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ goodDel: "zzgood1" }) });
+  assert.ok(!st2.settings.goodIds.includes("zzgood1"), "goodDel removes");
+  const sgA = storeGmail([{ id: "zzauto1", from: "stranger@x.it", subject: "ciao ciao", snippet: "", date: "2026-12-25T00:00:00Z" }], { autoTrashPiles: { newsletters: true } });
+  assert.equal(sgA.autoTrashed, 1, "fresh junk auto-trashes local-only");
+  assert.ok(!fs.readFileSync(ib6, "utf8").includes("zzauto1"), "auto-trashed stays out of inbox");
+  assert.ok(fs.readFileSync(tb6, "utf8").includes("zzauto1"), "auto-trashed lands in trash");
+  const sgG = storeGmail([{ id: "zzgood1", from: "stranger@x.it", subject: "ciao", snippet: "", date: "2026-12-25T00:00:00Z" }], { autoTrashPiles: { newsletters: true }, goodIds: ["zzgood1"] });
+  assert.equal(sgG.stored, 1, "good skips auto-trash");
+  const sgG2 = storeGmail([{ id: "zzgood1", from: "stranger@x.it", subject: "VIAGRA WINNER", snippet: "", date: "2026-12-25T00:00:00Z" }], { goodIds: ["zzgood1"] });
+  assert.equal(sgG2.updated, 0, "good never re-piled");
+  fs.appendFileSync(tb6, JSON.stringify({ id: "gmail-99999999", from: "junk@x.it", subject: "zzz dry", snippet: "", date: "2026-12-25T00:00:00Z", pile: "promo", trashedAt: "t" }) + "\n", { mode: 0o600 });
+  process.env.GMAIL_USER = "u"; process.env.GMAIL_APP_PASSWORD = "p";
+  const bt1 = await j("/api/trash/batch", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ ids: ["gmail-99999999"], gmail: true }) });
+  assert.equal(bt1.results[0].gmail, "dry-run", "dry-run blocks the Gmail push");
+  delete process.env.GMAIL_USER; delete process.env.GMAIL_APP_PASSWORD;
+  const un1 = await j("/api/trash/untrash", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ id: "gmail-99999999" }) });
+  assert.ok(un1.ok && un1.gmail === "local-only", "untrash restores local without creds");
+  assert.ok(fs.readFileSync(ib6, "utf8").includes("gmail-99999999"), "untrashed back in inbox");
+  const dp1 = await j("/api/trash/drop", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ id: "zzauto1" }) });
+  assert.ok(dp1.ok, "drop removes one trash line");
+  const dp9 = await j("/api/trash/drop", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ id: "ghost" }) });
+  assert.ok(dp9.error, "drop unknown 404");
+} finally { fs.writeFileSync(ib6, ib6Before); if (tb6Before === null) { try { fs.unlinkSync(tb6); } catch {} } else fs.writeFileSync(tb6, tb6Before); if (sfBefore === null) { try { fs.unlinkSync(sf); } catch {} } else fs.writeFileSync(sf, sfBefore); }
+// gmail trash/untrash wires: label ops only, never delete
+{
+  const mk = () => {
+    const script = { g0: "* OK ready\r\ng0 OK done\r\n", g1: "g1 OK authenticated\r\n", g2: "* 1 EXISTS\r\ng2 OK selected\r\n", g3: "g3 OK done\r\n", g9: "g9 OK bye\r\n" };
+    let sock;
+    return { script, getSock: () => sock, connect: async () => (sock = new FakeSock(script)) };
+  };
+  const t = mk();
+  const gt = await gmailTrash(42, { user: "u", appPass: "p", connect: t.connect });
+  assert.ok(gt.ok, "gmail trash ok");
+  assert.ok(/\+X-GM-LABELS/.test(t.getSock().sent.join("\n")), "trash adds label");
+  const u2 = mk();
+  const gu = await gmailUntrash(42, { user: "u", appPass: "p", connect: u2.connect });
+  assert.ok(gu.ok, "gmail untrash ok");
+  const wire = u2.getSock().sent.join("\n");
+  assert.ok(/-X-GM-LABELS/.test(wire), "untrash removes label");
+  assert.ok(!/EXPUNGE|UID EXPUNGE/i.test(t.getSock().sent.join("\n") + wire), "never expunges");
+}
 srv.close();
 console.log("TEST PASSED");

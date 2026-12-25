@@ -41,8 +41,10 @@ if (process.argv[1] && process.argv[1].endsWith("poller.js") && process.argv.inc
     process.exitCode = 2;
   } else {
     const mails = await fetchGmail({ user, appPass: pass, limit: 50 });
-    const r = storeGmail(mails);
-    console.log("gmail imap.gmail.com:993 OPEN stored=" + r.stored + " updated=" + r.updated + " skipped=" + r.skipped);
+    let settings = {};
+    try { settings = JSON.parse(fs.readFileSync(path.join(import.meta.dirname, "..", "data", "settings.json"), "utf8")); } catch {}
+    const r = storeGmail(mails, { goodIds: settings.goodIds || [], autoTrashPiles: settings.autoTrashPiles || {} });
+    console.log("gmail imap.gmail.com:993 OPEN stored=" + r.stored + " updated=" + r.updated + " skipped=" + r.skipped + " autoTrashed=" + (r.autoTrashed || 0));
     const c = firstPollCount();
     console.log("gmail real count total=" + c.total + " " + JSON.stringify(c.piles));
   }

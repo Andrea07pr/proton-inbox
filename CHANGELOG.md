@@ -1,5 +1,9 @@
 # CHANGELOG proton-inbox (PirateMail)
 
+## 2026-12-25 — real clean kit: settings, good flags, batch trash, Gmail Trash+undo, move-that-moves (Diamond Karen, BeerCan; Andrea go)
+- What/why: settings.json (poll rate, dry-run toggle, per-pile auto-trash, goodIds) + Settings UI; Keep button (good never re-piled, skips auto-trash); poller auto-trashes fresh junk local-only; trash select-all batch Remove/+Gmail (double-tap), single drop, restore/untrash both sides; /api/ai/delete + trash/batch Gmail-Trash on Freya approval+LIVE (dry-run blocks, Trash-first, never expunge); UI Move fixed (was rules-only, mail never moved — now mail+rule in one tap). TEST PASSED.
+- Files: src/server.js src/ai.js src/gmail.js src/poller.js public/piles.html test.js. Undo: git revert.
+
 ## 2026-12-25 — 502 fix: listen localhost+tailnet (Diamond Karen, BeerCan; Andrea go)
 - What/why: tailscale serve 8445 proxies 127.0.0.1:8811 but server bound tailnet-only → 502. HOST now comma-list, both bound.
 - Files: src/server.js. Undo: git revert.
