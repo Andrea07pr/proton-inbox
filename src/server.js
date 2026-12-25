@@ -7,7 +7,7 @@ import { checkKey, checkApproval, scrubForAI, audit, rateLimited, sendGate, dele
 import { parcelsFromMails } from "./parcels.js";
 const ROOT = path.join(import.meta.dirname, "..");
 const PORT = Number(process.env.PORT || 8811);
-const HOSTS = (process.env.HOST || "127.0.0.1").split(",").map((s) => s.trim()).filter(Boolean); // Rusty: "127.0.0.1,100.74.162.93" (tailscale serve 8445 needs localhost; tile needs tailnet; never public)
+const HOSTS = (process.env.HOST || "127.0.0.1").split(",").map((s) => s.trim()).filter(Boolean); // localhost-only: tailnet reaches it via tailscale serve 8445 (tile + Freya share one door)
 function inbox() { try { return fs.readFileSync(path.join(ROOT, "data", "inbox.jsonl"), "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l)); } catch { return []; } }
 function pilesOf(mails) {
   let rules = {};
@@ -122,7 +122,7 @@ const srv = http.createServer(async (req, res) => {
   }
   if (u.pathname === "/llms.txt") {
     res.writeHead(200, { "content-type": "text/plain" });
-    return res.end("PirateMail AI (Freya): base http://100.74.162.93:8811 (tailnet-only). Header X-AI-Key (Andrea hands it over). GET /api/ai/summary (piles+last 20 scrubbed), GET /api/ai/read?id=, GET /api/piles, GET /api/mails?pile= (trash included), GET /api/parcels. Propose rule diffs + new piles in chat; Andrea approves in UI. POST /api/ai/send + POST /api/ai/delete need X-Andrea-Approval (>=16 chars) + PIRATEMAIL_LIVE=1 else 403 dry-run, Trash-first. Piles: people(allowlist humans only), bills, bank, receipt, appointment, orders, parcels, accounts, security, codes(metadata only), newsletters, promo, spam, trash. POST /api/rules/create {name} open+audited (empty list, undo removes). No approve/send/delete by AI without Andrea.\n");
+    return res.end("PirateMail AI (Freya): base https://rusty.tail290146.ts.net:8445 (tailnet-only). Header X-AI-Key (Andrea hands it over). GET /api/ai/summary (piles+last 20 scrubbed), GET /api/ai/read?id=, GET /api/piles, GET /api/mails?pile= (trash included), GET /api/parcels. Propose rule diffs + new piles in chat; Andrea approves in UI. POST /api/ai/send + POST /api/ai/delete need X-Andrea-Approval (>=16 chars) + PIRATEMAIL_LIVE=1 else 403 dry-run, Trash-first. Piles: people(allowlist humans only), bills, bank, receipt, appointment, orders, parcels, accounts, security, codes(metadata only), newsletters, promo, spam, trash. POST /api/rules/create {name} open+audited (empty list, undo removes). No approve/send/delete by AI without Andrea.\n");
   }
   res.writeHead(404); res.end("no");
 });
