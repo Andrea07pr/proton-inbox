@@ -3,7 +3,9 @@
   "updated": "2026-12-25",
   "people_allowlist": [
     "andrea@example.com",
-    "customercare favero electronics <support@favero.com>"
+    "customercare favero electronics <support@favero.com>",
+    "alberto minoia <albertocripr@gmail.com>",
+    "wojciech kulma <hello@beacio.com>"
   ],
   "codes": [
     "verification code",
@@ -37,7 +39,8 @@
     "pagata",
     "pagato",
     "anthropic",
-    "abbonamento"
+    "abbonamento",
+    "prezzo"
   ],
   "bills": [
     "fattura",
@@ -100,5 +103,8 @@
     "lottery",
     "prince",
     "crypto giveaway"
+  ],
+  "salute": [
+    "fascicolo"
   ]
 }
