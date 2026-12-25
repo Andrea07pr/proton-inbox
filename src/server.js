@@ -26,6 +26,10 @@ const srv = http.createServer((req, res) => {
     res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
     return res.end(fs.readFileSync(path.join(ROOT, "public", "piles.html"), "utf8"));
   }
+  if (u.pathname === "/icons/piratemail.png") { // (Diamond Karen 2026-12-25) wax-seal logo, Andrea's art
+    res.writeHead(200, { "content-type": "image/png" });
+    return res.end(fs.readFileSync(path.join(ROOT, "public", "icons", "piratemail.png")));
+  }
   res.writeHead(404); res.end("no");
 });
 srv.listen(PORT, "127.0.0.1", () => console.log("proton-inbox listening " + PORT));
