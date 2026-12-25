@@ -1,15 +1,15 @@
 # MAC STATUS — READ THIS FIRST
 
 For any AI working on this repo online (Claude, Grok, Muse, Perplexity, or any other).
-Repo: proton-inbox. Written automatically by megaditta on Andrea's Mac at 2026-12-25T16:55:18.939Z (25/12/2026, 17:55:18 Europe/Rome).
+Repo: proton-inbox. Written automatically by megaditta on Andrea's Mac at 2026-12-25T16:58:38.515Z (25/12/2026, 17:58:38 Europe/Rome).
 
 ## STATUS: NOT SYNCED — STOP
 
 The Mac has work that is NOT on GitHub yet. Do NOT change anything in this repo.
 Tell Andrea first: he must commit and push from the Mac (or tell you to go ahead anyway).
 
-- The Mac has 1 uncommitted file (names only):
-  - public/piles.html
+- The Mac has 1 commit not on GitHub:
+  - piles favicon cache-bust ?v=1
 
 ## Rules
 
