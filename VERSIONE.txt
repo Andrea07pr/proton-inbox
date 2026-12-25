@@ -1,1 +1,1 @@
-PirateMail Gmail week 3 — Freya connector + 14 piles (people humans-only)
+PirateMail Gmail week 3 — Freya fast API (unsure+delta+batch)

@@ -59,3 +59,11 @@ export function pileOf(mail, rules = loadRules()) {
   }
   return "newsletters"; // people is allowlist-only (real humans): strangers land here, Andrea moves humans via UI
 }
+// Freya fast lane: unsure = fell through every list to the fallback (needs human eyes)
+export function isUnsure(mail, rules = loadRules()) {
+  const from = String(mail.from || "").toLowerCase();
+  const text = (String(mail.subject || "") + " " + String(mail.snippet || "")).toLowerCase();
+  if (Array.isArray(rules.people_allowlist) && rules.people_allowlist.some((a) => from.includes(String(a).toLowerCase()))) return false;
+  const lists = CORE.concat(Object.keys(rules).filter((k) => !META.has(k) && k !== "people_allowlist" && !CORE.includes(k)));
+  return !lists.some((l) => Array.isArray(rules[l]) && rules[l].some((w) => text.includes(String(w).toLowerCase())));
+}

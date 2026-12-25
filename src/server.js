@@ -3,7 +3,8 @@ import http from "node:http";
 import fs from "node:fs";
 import path from "node:path";
 import { loadRules, pileOf, approveDiff, undoLast, createPile } from "./rules.js";
-import { checkKey, checkApproval, scrubForAI, audit, rateLimited, sendGate, deleteGate, trashFirst } from "./ai.js";
+import { checkKey, checkApproval, scrubForAI, audit, rateLimited, sendGate, deleteGate, trashFirst, moveMailById } from "./ai.js";
+import { isUnsure } from "./rules.js";
 import { parcelsFromMails } from "./parcels.js";
 const ROOT = path.join(import.meta.dirname, "..");
 const PORT = Number(process.env.PORT || 8811);
@@ -60,9 +61,11 @@ const srv = http.createServer(async (req, res) => {
   if (u.pathname === "/api/ai/summary") {
     if (!checkKey(req)) return J(401, { error: "bad key" });
     if (rateLimited(req.headers["x-ai-key"])) return J(429, { error: "slow down" });
-    const mails = inbox().map(scrubForAI);
-    const piles = pilesOf(inbox());
-    return J(200, { total: mails.length, piles, mails: mails.slice(-20) });
+    const all = inbox();
+    const piles = pilesOf(all);
+    const unsure = all.filter((m) => isUnsure(m)).slice(-20).reverse().map(scrubForAI); // counts + unsure only (Freya token-poor)
+    const lastCheck = all.length ? all[all.length - 1].date : null;
+    return J(200, { total: all.length, piles, unsure, lastCheck });
   }
   if (u.pathname === "/api/ai/read") {
     if (!checkKey(req)) return J(401, { error: "bad key" });
@@ -71,6 +74,53 @@ const srv = http.createServer(async (req, res) => {
     if (!m) return J(404, { error: "unknown id" });
     audit("ai-read", { id: m.id });
     return J(200, { mail: scrubForAI(m) });
+  }
+  if (u.pathname === "/api/ai/delta") { // Freya cursor: only mail newer than since=ISO
+    if (!checkKey(req)) return J(401, { error: "bad key" });
+    if (rateLimited(req.headers["x-ai-key"])) return J(429, { error: "slow down" });
+    const since = Date.parse(u.searchParams.get("since") || "");
+    if (isNaN(since)) return J(400, { error: "since=ISO required" });
+    const mails = inbox().filter((m) => Date.parse(m.date) > since).slice(-50).map(scrubForAI);
+    return J(200, { since: new Date(since).toISOString(), count: mails.length, mails });
+  }
+  if (u.pathname === "/api/ai/move-batch" && req.method === "POST") { // Freya batch move (key-locked, audited; trash refused)
+    if (!checkKey(req)) return J(401, { error: "bad key" });
+    if (rateLimited(req.headers["x-ai-key"])) return J(429, { error: "slow down" });
+    const b = await body(req);
+    const moves = Array.isArray(b.moves) ? b.moves.slice(0, 50) : [];
+    const results = [];
+    for (const m of moves) {
+      try { const r = moveMailById(m && m.id, m && m.pile, m && m.add); results.push(r && r.err ? { error: r.err, id: m && m.id } : (r || { error: "unknown id", id: m && m.id })); }
+      catch (e) { results.push({ error: String(e.message || e), id: m && m.id }); }
+    }
+    audit("ai-move-batch", { n: moves.length });
+    return J(200, { results });
+  }
+  if (u.pathname === "/api/ai/approve-batch" && req.method === "POST") { // Freya batch approve (key-locked, audited)
+    if (!checkKey(req)) return J(401, { error: "bad key" });
+    if (rateLimited(req.headers["x-ai-key"])) return J(429, { error: "slow down" });
+    const b = await body(req);
+    const rules = Array.isArray(b.rules) ? b.rules.slice(0, 50) : [];
+    const results = [];
+    for (const r of rules) {
+      try { approveDiff(r); results.push({ ok: true, list: r && r.list }); }
+      catch (e) { results.push({ error: String(e.message || e), list: r && r.list }); }
+    }
+    audit("ai-approve-batch", { n: rules.length });
+    return J(200, { results });
+  }
+  if (u.pathname === "/api/ai/create" && req.method === "POST") { // Freya create pile (key-locked; empty list, undo removes)
+    if (!checkKey(req)) return J(401, { error: "bad key" });
+    if (rateLimited(req.headers["x-ai-key"])) return J(429, { error: "slow down" });
+    const b = await body(req);
+    try { const r = createPile(b.name); audit("ai-create", { name: b.name }); return J(200, { ok: true, rules: r }); }
+    catch (e) { return J(400, { error: String(e.message || e) }); }
+  }
+  if (u.pathname === "/api/ai/undo" && req.method === "POST") { // Freya undo (key-locked twin of UI undo)
+    if (!checkKey(req)) return J(401, { error: "bad key" });
+    if (rateLimited(req.headers["x-ai-key"])) return J(429, { error: "slow down" });
+    try { const r = undoLast(); audit("ai-undo", {}); return J(200, { ok: true, rules: r }); }
+    catch (e) { return J(400, { error: String(e.message || e) }); }
   }
   if (u.pathname === "/api/ai/send" && req.method === "POST") {
     if (!checkKey(req)) return J(401, { error: "bad key" });
@@ -122,7 +172,7 @@ const srv = http.createServer(async (req, res) => {
   }
   if (u.pathname === "/llms.txt") {
     res.writeHead(200, { "content-type": "text/plain" });
-    return res.end("PirateMail AI (Freya): base https://rusty.tail290146.ts.net:8445 (tailnet-only). Header X-AI-Key (Andrea hands it over). GET /api/ai/summary (piles+last 20 scrubbed), GET /api/ai/read?id=, GET /api/piles, GET /api/mails?pile= (trash included), GET /api/parcels. Propose rule diffs + new piles in chat; Andrea approves in UI. POST /api/ai/send + POST /api/ai/delete need X-Andrea-Approval (>=16 chars) + PIRATEMAIL_LIVE=1 else 403 dry-run, Trash-first. Piles: people(allowlist humans only), bills, bank, receipt, appointment, orders, parcels, accounts, security, codes(metadata only), newsletters, promo, spam, trash. POST /api/rules/create {name} open+audited (empty list, undo removes). No approve/send/delete by AI without Andrea.\n");
+    return res.end("PirateMail AI (Freya): base https://rusty.tail290146.ts.net:8445 (tailnet-only). Header X-AI-Key (Andrea hands it over). GET /api/ai/summary (piles+last 20 scrubbed), GET /api/ai/read?id=, GET /api/piles, GET /api/mails?pile= (trash included), GET /api/parcels. Propose rule diffs + new piles in chat; Andrea approves in UI. POST /api/ai/send + POST /api/ai/delete need X-Andrea-Approval (>=16 chars) + PIRATEMAIL_LIVE=1 else 403 dry-run, Trash-first. Piles: people(allowlist humans only), bills, bank, receipt, appointment, orders, parcels, accounts, security, codes(metadata only), newsletters, promo, spam, trash. POST /api/rules/create {name} open+audited (empty list, undo removes). No single approve/send/delete by AI without Andrea. Fast lane (key-locked): GET /api/ai/delta?since=ISO, POST /api/ai/move-batch {moves:[{id,pile,add?}]}, POST /api/ai/approve-batch {rules:[{list,add}]}, POST /api/ai/undo.\n");
   }
   res.writeHead(404); res.end("no");
 });

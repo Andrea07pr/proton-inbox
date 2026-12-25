@@ -3,6 +3,7 @@
 // Codes pile: alert metadata-only, code value never in API/summary/AI output. No delete/send without Andrea exact approval.
 import fs from "node:fs";
 import path from "node:path";
+import { pileToList, pileNames, approveDiff } from "./rules.js";
 const AUDIT = path.join(import.meta.dirname, "..", "data", "audit.log");
 export function checkKey(req) {
   const k = req.headers["x-ai-key"];
@@ -57,6 +58,28 @@ export function trashFirst(id) {
   fs.appendFileSync(TRASH, JSON.stringify({ ...moved, trashedAt: new Date().toISOString() }) + "\n", { mode: 0o600 });
   audit("delete-trash", { id });
   return moved;
+}
+// Freya move: rule follows the mail (same as UI Move). Trash refused (delete gate owns it). Audited twice (rule + move).
+export function moveMailById(id, pile, add) {
+  if (!pileNames().includes(pile) || pile === "trash") return { err: "bad pile" };
+  let lines = [];
+  try { lines = fs.readFileSync(INBOX, "utf8").split("\n").filter(Boolean); } catch { return null; }
+  const idx = lines.findIndex((l) => { try { return String(JSON.parse(l).id) === String(id); } catch { return false; } });
+  if (idx < 0) return null;
+  const m = JSON.parse(lines[idx]);
+  if (m.pile === pile) return { ok: true, id, pile, unchanged: true };
+  const list = pileToList(pile);
+  let word = String(add || "").toLowerCase().trim();
+  if (!word) {
+    if (pile === "people") word = String(m.from || "").toLowerCase();
+    else word = String(m.subject || "").toLowerCase().split(/[^a-z0-9]+/).find((w) => w.length >= 4) || String(m.from || "").toLowerCase();
+  }
+  if (!word) return { err: "no keyword" };
+  approveDiff({ list, add: word });
+  lines[idx] = JSON.stringify({ ...m, pile, movedAt: new Date().toISOString() });
+  fs.writeFileSync(INBOX, lines.join("\n") + "\n");
+  audit("move", { id, pile, add: word });
+  return { ok: true, id, pile, add: word };
 }
 export function scrubForAI(mail) {
   if (mail.pile === "codes") return { id: mail.id, pile: "codes", from: mail.from, date: mail.date, note: "code available in mailbox only" };
