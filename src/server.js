@@ -105,6 +105,11 @@ const srv = http.createServer(async (req, res) => {
       return res.end(fs.readFileSync(path.join(ROOT, "public", "icons", f)));
     } catch { res.writeHead(404); return res.end("no"); }
   }
+  if (u.pathname === "/piles" || u.pathname === "/favicon.ico") { // forgiving: extensionless + browser icon probe
+    const f = u.pathname === "/piles" ? path.join(ROOT, "public", "piles.html") : path.join(ROOT, "public", "icons", "piratemail.png");
+    res.writeHead(200, { "content-type": u.pathname === "/piles" ? "text/html; charset=utf-8" : "image/png" });
+    return res.end(fs.readFileSync(f));
+  }
   if (u.pathname === "/llms.txt") {
     res.writeHead(200, { "content-type": "text/plain" });
     return res.end("PirateMail AI: GET /api/ai/summary, GET /api/ai/read?id=, POST /api/ai/send + POST /api/ai/delete need X-AI-Key + X-Andrea-Approval (>=16 chars) + PIRATEMAIL_LIVE=1, else 403 dry-run. Codes metadata-only. Parcels: GET /api/parcels. Rules: GET /api/rules, POST /api/rules/approve {list,add}, POST /api/rules/undo.\n");
