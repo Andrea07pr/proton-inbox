@@ -52,7 +52,8 @@
     "appointment",
     "prenotazione",
     "booking",
-    "visita medica"
+    "visita medica",
+    "tecnico"
   ],
   "orders": [
     "ordine",
@@ -65,7 +66,9 @@
     "account",
     "registrazione",
     "benvenuto su",
-    "verify your email"
+    "verify your email",
+    "contratto",
+    "attivazione"
   ],
   "newsletters": [
     "newsletter",
@@ -75,7 +78,8 @@
   "promo": [
     "sale",
     "offerta",
-    "sconto"
+    "sconto",
+    "promo"
   ],
   "spam_words": [
     "lottery",

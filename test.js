@@ -32,6 +32,11 @@ try {
   assert.equal(pileOf({ from: "poste@poste.it", subject: "pacco in consegna", snippet: "" }, r), "parcels");
   assert.equal(isUnsure({ from: "stranger@x.it", subject: "ciao", snippet: "" }, r), true, "fallback is unsure");
   assert.equal(isUnsure({ from: "x@y", subject: "fattura luce", snippet: "" }, r), false, "matched is sure");
+  assert.equal(pileOf({ from: "sky@sky.it", subject: "La tua fattura Sky e disponibile", snippet: "" }, r), "bills", "sky fattura bills");
+  assert.equal(pileOf({ from: "sky@sky.it", subject: "Offerta Sky per te, promo 50%", snippet: "" }, r), "promo", "sky offerta promo");
+  assert.equal(pileOf({ from: "sky@sky.it", subject: "Appuntamento tecnico domani", snippet: "" }, r), "appointment", "sky tecnico appointment");
+  assert.equal(pileOf({ from: "sky@sky.it", subject: "Contratto e attivazione linea", snippet: "" }, r), "accounts", "sky contratto accounts");
+  assert.equal(pileOf({ from: "sky@sky.it", subject: "Fattura pagata, grazie", snippet: "" }, r), "receipt", "paid stays receipt, never bills");
   const cr = createPile("zzviaggi");
   assert.ok(Array.isArray(cr.zzviaggi), "pile created");
   assert.throws(() => createPile("zzviaggi"), "dup rejected");
